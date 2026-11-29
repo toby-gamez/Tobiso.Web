@@ -46,6 +46,43 @@
         }
     </div>
 
+    @if (IsRoot)
+    {
+        <div class="view-switch" role="tablist" aria-label="Zobrazení">
+            <button type="button" role="tab" aria-selected="@(!_notebookView)" class="pill @(!_notebookView ? "pill-on" : "")" @onclick="@(() => SetNotebook(false))">
+                <i data-lucide="layout-grid"></i> Podle témat
+            </button>
+            <button type="button" role="tab" aria-selected="@_notebookView" class="pill @(_notebookView ? "pill-on" : "")" @onclick="@(() => SetNotebook(true))">
+                <i data-lucide="notebook-text"></i> Sešit
+            </button>
+        </div>
+    }
+
+    @if (IsRoot && _notebookView)
+    {
+        <div class="post-list">
+            @foreach (var post in _notebookPosts)
+            {
+                <a class="post-row lift" href="@PostSlug.Url(post.Id, post.FilePath)">
+                    <span class="post-row-main">
+                        <span class="post-row-title">@post.Title</span>
+                        <span class="post-row-meta">@CategoryPath(post.CategoryId)</span>
+                    </span>
+                    <span class="post-row-side">
+                        <span class="post-row-grades">
+                            @foreach (var g in post.AvailableGradeNames.Take(3))
+                            {
+                                <span class="grade-chip">@g</span>
+                            }
+                        </span>
+                        <span class="post-row-date" data-utc-date="@LocalDate.ToUtcAttribute(LastUpdated(post))">@FormatDate(LastUpdated(post))</span>
+                    </span>
+                </a>
+            }
+        </div>
+    }
+    else
+    {
     @if (_introPost != null)
     {
         <a class="intro-card lift" href="@PostSlug.Url(_introPost.Id, _introPost.FilePath)">
@@ -103,6 +140,8 @@
         </div>
     }
 
+    }
+
     @if (_currentCategory == null && _rootCategories.Count > 0)
     {
         <div class="root-grid">
@@ -130,6 +169,9 @@
     private List<PostSummaryResponse> _allPosts = [];
     private List<PostSummaryResponse> _postsInCategory = [];
     private PostSummaryResponse? _introPost;
+    private List<PostSummaryResponse> _notebookPosts = [];
+    private bool _notebookView;
+    private int? _loadedCategoryId;
     private List<CategoryResponse> _allCategories = [];
     private List<CategoryTreeResponse> _rootCategories = [];
     private Dictionary<int, string> _categoryPaths = [];
@@ -182,6 +224,12 @@
             _categoryPaths[c.Id] = parent != null ? $"{parent.Name} · {c.Name}" : c.Name;
         }
 
+        if (_loadedCategoryId != CategoryId)
+        {
+            _notebookView = false; // categorised view is the default for every category
+            _loadedCategoryId = CategoryId;
+        }
+
         if (CategoryId.HasValue)
         {
             _currentCategory = _allCategories.FirstOrDefault(c => c.Id == CategoryId);
@@ -193,6 +241,20 @@
                 .Where(p => p != _introPost)
                 .OrderBy(p => IsSorted ? p.SortOrder ?? int.MaxValue : 0)
                 .ThenByDescending(LastUpdated)];
+
+            // Notebook view: every post in this category and all nested ones, ordered like "Nejnovější".
+            var moreIds = _allCategories.Where(c => IsMore(c.Name)).Select(c => c.Id).ToHashSet();
+            var scope = new HashSet<int> { CategoryId.Value };
+            var queue = new Queue<int>([CategoryId.Value]);
+            while (queue.Count > 0)
+            {
+                var id = queue.Dequeue();
+                foreach (var c in _allCategories.Where(c => c.ParentId == id && !moreIds.Contains(c.Id)))
+                    if (scope.Add(c.Id)) queue.Enqueue(c.Id);
+            }
+            _notebookPosts = [.. _allPosts
+                .Where(p => p.CategoryId.HasValue && scope.Contains(p.CategoryId.Value))
+                .OrderByDescending(LastUpdated)];
         }
         else
         {
@@ -201,6 +263,7 @@
             _ancestors = [];
             _children = [];
             _postsInCategory = [];
+            _notebookPosts = [];
             _introPost = null;
         }
     }
@@ -214,6 +277,10 @@
     // A post titled the same as its category is that category's intro ("Úvod"), not a regular article.
     private static bool IsIntro(PostSummaryResponse post, CategoryResponse? category)
         => category != null && string.Equals(post.Title?.Trim(), category.Name?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private bool IsRoot => _currentCategory != null && _currentCategory.ParentId == null;
+
+    private void SetNotebook(bool on) => _notebookView = on;
 
     private bool IsSorted => !string.IsNullOrWhiteSpace(_currentCategory?.SortLabel);
 
