@@ -32,10 +32,11 @@
                         <h6>Nadpis a směr</h6>
                         <div class="db-row">
                             <input class="input db-grow" placeholder="např. Je číslo sudé? (nepovinné)" @bind="_model.Title" @bind:event="oninput" />
-                            <select class="select db-auto" @bind="_model.Right">
-                                <option value="@false">Shora dolů</option>
-                                <option value="@true">Zleva doprava</option>
-                            </select>
+                        </div>
+                        <div class="db-row" style="margin-top:8px">
+                            <span>Směr diagramu:</span>
+                            <button type="button" class="seg-btn @(!_model.Right ? "active" : "")" @onclick="() => _model.Right = false"><i data-lucide="arrow-down"></i> Shora dolů (úzký)</button>
+                            <button type="button" class="seg-btn @(_model.Right ? "active" : "")" @onclick="() => _model.Right = true"><i data-lucide="arrow-right"></i> Zleva doprava (celá šířka)</button>
                         </div>
                     </section>
 

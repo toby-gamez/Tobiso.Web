@@ -1011,6 +1011,14 @@ article video {
     }
 }
 
+/* Horizontal flowcharts (direction: right) span the whole post width instead of floating. */
+.post-flowchart--wide {
+    float: none;
+    clear: both;
+    width: 100%;
+    margin: var(--space-8) 0;
+}
+
 .fc-svg,
 .venn-svg {
     display: block;

@@ -451,7 +451,13 @@ public static class FlowchartRenderer
             else
             {
                 // Loops and edges skipping layers run along the outside of the diagram.
-                var side = e.Back ? 1 : (v.Cc >= u.Cc ? 1 : -1);
+                // Leave/enter on the side where the node is outermost in its layer, so the edge never
+                // runs straight through a sibling node (e.g. a loop out of the upper of two nodes).
+                bool Outermost(Node x, int sd) => !layout.Layers[x.Layer].Any(j =>
+                    d.Nodes[j] != x && (sd > 0 ? d.Nodes[j].Cc > x.Cc + 1 : d.Nodes[j].Cc < x.Cc - 1));
+                int Score(int sd) => (Outermost(u, sd) ? 2 : 0) + (Outermost(v, sd) ? 1 : 0);
+                var preferred = e.Back ? 1 : (v.Cc >= u.Cc ? 1 : -1);
+                var side = Score(-preferred) > Score(preferred) ? -preferred : preferred;
                 var ch = side > 0
                     ? crossMax + 26 + 14 * channelUse[1]++
                     : crossMin - 26 - 14 * channelUse[-1]++;
@@ -515,6 +521,12 @@ public static class FlowchartRenderer
                 // Sit on the first segment that is long enough to carry the label chip.
                 var segIdx = 0;
                 if (Dist(pts[0], pts[1]) < 36 && pts.Count > 2) segIdx = 1;
+                // Branches fanning out of one node share their first segment: put each label on its own
+                // last segment instead, or the chips would be drawn on top of each other.
+                var sharesStart = Enumerable.Range(0, d.Edges.Count).Any(j => j != i
+                    && d.Edges[j].From == e.From && routes[j].Count > 2 && pts.Count > 2
+                    && Dist(routes[j][0], pts[0]) < 0.5 && Dist(routes[j][1], pts[1]) < 0.5);
+                if (sharesStart && Dist(pts[^2], pts[^1]) >= 30) segIdx = pts.Count - 2;
                 var a = pts[segIdx];
                 var b = pts[segIdx + 1];
                 var lx = (a.X + b.X) / 2;
@@ -574,7 +586,7 @@ public static class FlowchartRenderer
         svg.Append(edgeSvg).Append(nodeSvg).Append(labelSvg).Append("</svg>");
 
         var html = new StringBuilder();
-        html.Append("<figure class=\"post-flowchart\">");
+        html.Append(d.Right ? "<figure class=\"post-flowchart post-flowchart--wide\">" : "<figure class=\"post-flowchart\">");
         if (d.Title != null)
             html.Append($"<div class=\"post-graph-title\">{Enc(d.Title)}</div>");
         html.Append(svg);

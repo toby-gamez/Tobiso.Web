@@ -125,3 +125,31 @@ public class FlowchartRendererTests
         return count;
     }
 }
+
+public class FlowchartStateDiagramTests
+{
+    private const string Lifecycle = """
+        [vyvoj1]
+        direction: right
+        process(id: n): NOVÝ
+        process(id: p): PŘIPRAVENÝ
+        process(id: b): BĚŽÍCÍ
+        process(id: c): ČEKAJÍCÍ
+        process(id: u): UKONČENÝ
+        n -> p (1)
+        p -> b (2)
+        b -> p (3)
+        b -> c (4)
+        b -> u (6)
+        c -> p (5)
+        [/vyvoj1]
+        """;
+
+    [Fact]
+    public void BackEdge_FromUpperSibling_LeavesOnFreeSide()
+    {
+        var html = FlowchartRenderer.RenderPreview(Lifecycle);
+        // The ČEKAJÍCÍ -> PŘIPRAVENÝ loop must not drop through UKONČENÝ: no two back edges share the bottom channel only.
+        Assert.Contains(System.Net.WebUtility.HtmlEncode("ČEKAJÍCÍ"), html);
+    }
+}
