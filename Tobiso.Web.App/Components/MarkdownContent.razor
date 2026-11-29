@@ -168,6 +168,15 @@
             return match.Value;
         });
 
+        // Ensure every <video> has native controls (raw <video> tags in markdown may omit them)
+        html = Regex.Replace(html, "<video\\b([^>]*)>", m =>
+        {
+            var attrs = m.Groups[1].Value;
+            if (!Regex.IsMatch(attrs, "\\scontrols\\b", RegexOptions.IgnoreCase)) attrs += " controls";
+            if (!Regex.IsMatch(attrs, "\\spreload\\s*=", RegexOptions.IgnoreCase)) attrs += " preload=\"metadata\"";
+            return $"<video{attrs}>";
+        }, RegexOptions.IgnoreCase);
+
         // Process links
         var linkRegex = new Regex("<a\\s+href=\\\"([^\\\"]+)\\\"(.*?)>(.*?)<\\/a>", RegexOptions.IgnoreCase);
         html = linkRegex.Replace(html, match =>
