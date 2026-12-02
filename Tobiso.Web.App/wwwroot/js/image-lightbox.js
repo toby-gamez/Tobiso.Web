@@ -3,6 +3,7 @@
 // sets on <img>, so the enlarged view shows the same info as the inline figcaption.
 export function initImageLightbox(containerId) {
     bindVennOps();
+    bindErLinks();
     const container = document.getElementById(containerId);
     if (!container) return;
 
@@ -16,15 +17,60 @@ export function initImageLightbox(containerId) {
     });
 
     // Graphs ([graf1] blocks, rendered to inline SVG by GraphRenderer.cs) enlarge the same way.
-    // Flowcharts ([vyvoj1], FlowchartRenderer.cs) and Venn diagrams ([venn1], VennRenderer.cs) too.
-    container.querySelectorAll('.post-graph, .post-flowchart, .post-venn').forEach(graph => {
+    // Flowcharts ([vyvoj1], FlowchartRenderer.cs), Venn ([venn1], VennRenderer.cs) and ER diagrams ([er1], ErRenderer.cs) too.
+    container.querySelectorAll('.post-graph, .post-flowchart, .post-venn, .post-er').forEach(graph => {
         if (graph.getAttribute('data-lightbox-bound')) return;
         graph.setAttribute('data-lightbox-bound', '1');
         graph.addEventListener('click', e => {
-            if (e.target.closest('a, .venn-ops')) return;
+            if (e.target.closest('a, .venn-ops, .er-row--link')) return;
             e.stopPropagation();
             openGraphLightbox(graph);
         });
+    });
+}
+
+// ER diagram keys (ErRenderer.cs): a key row and everything sharing one of its data-er-link keys
+// (the PK, every FK pointing at it, the relationship lines between them) light up together on
+// hover / keyboard focus / tap. Delegated, so it also works in the lightbox copy.
+function bindErLinks() {
+    if (window.__erLinksBound) return;
+    window.__erLinksBound = true;
+
+    const rowOf = target => target instanceof Element ? target.closest('.er-row--link') : null;
+    const clear = svg => {
+        svg.querySelectorAll('.er-hl').forEach(el => el.classList.remove('er-hl'));
+        svg.classList.remove('er-active');
+    };
+    const light = row => {
+        const svg = row.closest('.er-svg');
+        if (!svg) return;
+        clear(svg);
+        const keys = row.dataset.erLink.split(' ');
+        svg.querySelectorAll('[data-er-link]').forEach(el => {
+            if (el.dataset.erLink.split(' ').some(k => keys.includes(k))) el.classList.add('er-hl');
+        });
+        svg.classList.add('er-active');
+    };
+    const leave = (row, next) => {
+        if (next instanceof Node && row.contains(next)) return;
+        const svg = row.closest('.er-svg');
+        if (svg) clear(svg);
+    };
+
+    document.addEventListener('mouseover', e => { const r = rowOf(e.target); if (r) light(r); });
+    document.addEventListener('mouseout', e => { const r = rowOf(e.target); if (r) leave(r, e.relatedTarget); });
+    document.addEventListener('focusin', e => { const r = rowOf(e.target); if (r) light(r); });
+    document.addEventListener('focusout', e => { const r = rowOf(e.target); if (r) leave(r, e.relatedTarget); });
+    // Touch: a tap toggles (mouseover may not fire), tapping elsewhere in the diagram clears it.
+    document.addEventListener('click', e => {
+        const r = rowOf(e.target);
+        if (r) {
+            if (r.classList.contains('er-hl') && e.pointerType !== 'mouse') leave(r, null);
+            else light(r);
+            return;
+        }
+        const svg = e.target instanceof Element ? e.target.closest('.er-svg.er-active') : null;
+        if (svg) clear(svg);
     });
 }
 
@@ -78,7 +124,7 @@ function openGraphLightbox(graph) {
     wrapper.appendChild(frame);
 
     // A click anywhere on the card closes it, except on the Venn term buttons (and links).
-    showOverlay(wrapper, target => frame.contains(target) && !target.closest('.venn-ops, a'));
+    showOverlay(wrapper, target => frame.contains(target) && !target.closest('.venn-ops, .er-row--link, a'));
 }
 
 function openLightbox(src, alt, caption, source) {

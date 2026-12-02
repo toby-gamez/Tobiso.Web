@@ -423,3 +423,6 @@ build/build-ftp-test.json
 **/C:/
 Tobiso.Web.App/tobisofeedback-firebase-adminsdk-fbsvc-3b9e05c870.json
 .mcp.json
+
+# Local data backups made by build-ftp-files.cake
+build/data-backup/

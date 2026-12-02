@@ -1,0 +1,245 @@
+@* Visual builder for [erN] ... [/erN] ER diagram blocks: entities with their attributes and the
+   relationships between them on the left, a live preview (rendered by the same
+   Tobiso.Web.Shared.Graphs.ErRenderer the public site uses) and the generated text on the right.
+   "Vložit do článku" hands the text to the page, which inserts it at the editor's cursor.
+   Styles: .db-* and the preview mirror in wwwroot/css/admin.css. *@
+
+@using Tobiso.Web.Shared.Graphs
+@inject IJSRuntime JS
+
+@if (Visible)
+{
+    var text = _model.ToText();
+    var preview = ErRenderer.RenderPreview(text);
+
+    <div class="modal-backdrop" @onclick="Close">
+        <div class="modal-panel db-panel" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3><i data-lucide="database"></i> Generátor ER diagramu</h3>
+                <button type="button" class="modal-close" aria-label="Zavřít" @onclick="Close"><i data-lucide="x"></i></button>
+            </div>
+
+            <div class="db-body">
+                <div class="db-form">
+                    <div class="db-templates">
+                        <span>Začít ze šablony:</span>
+                        <button type="button" class="seg-btn" @onclick="@(() => LoadTemplate("blank"))">Prázdný</button>
+                        <button type="button" class="seg-btn" @onclick="@(() => LoadTemplate("school"))">1:N (třída – žák)</button>
+                        <button type="button" class="seg-btn" @onclick="@(() => LoadTemplate("mn"))">M:N (spojovací tabulka)</button>
+                    </div>
+
+                    <section class="db-card">
+                        <h6>Nadpis a směr</h6>
+                        <div class="db-row">
+                            <input class="input db-grow" placeholder="např. Školní databáze (nepovinné)" @bind="_model.Title" @bind:event="oninput" />
+                        </div>
+                        <div class="db-row" style="margin-top:8px">
+                            <span>Směr diagramu:</span>
+                            <button type="button" class="seg-btn @(!_model.Down ? "active" : "")" @onclick="() => _model.Down = false"><i data-lucide="arrow-right"></i> Zleva doprava</button>
+                            <button type="button" class="seg-btn @(_model.Down ? "active" : "")" @onclick="() => _model.Down = true"><i data-lucide="arrow-down"></i> Shora dolů</button>
+                        </div>
+                    </section>
+
+                    <section class="db-card">
+                        <h6>Entity (tabulky)</h6>
+                        @for (var i = 0; i < _model.Entities.Count; i++)
+                        {
+                            var index = i;
+                            var entity = _model.Entities[i];
+                            <div class="db-item">
+                                <div class="db-row">
+                                    <span class="db-badge" title="Id entity (v textu diagramu)">@entity.Id</span>
+                                    <input class="input db-grow" placeholder="Název entity (např. Žák)" @bind="entity.Name" @bind:event="oninput" />
+                                    <select class="select db-auto" @bind="entity.Color">
+                                        <option value="">Barva: výchozí</option>
+                                        @foreach (var (value, label) in BuilderColors.All)
+                                        {
+                                            <option value="@value">@label</option>
+                                        }
+                                    </select>
+                                    <div class="db-tools">
+                                        <button type="button" class="btn btn-ghost btn-sm" title="Posunout nahoru" disabled="@(index == 0)" @onclick="() => MoveEntity(index, -1)"><i data-lucide="arrow-up"></i></button>
+                                        <button type="button" class="btn btn-ghost btn-sm" title="Posunout dolů" disabled="@(index == _model.Entities.Count - 1)" @onclick="() => MoveEntity(index, 1)"><i data-lucide="arrow-down"></i></button>
+                                        <button type="button" class="btn btn-ghost btn-sm" title="Odebrat entitu (i její vztahy)" @onclick="() => _model.RemoveEntity(entity)"><i data-lucide="trash-2"></i></button>
+                                    </div>
+                                </div>
+                                @for (var a = 0; a < entity.Attrs.Count; a++)
+                                {
+                                    var attr = entity.Attrs[a];
+                                    <div class="db-row" style="margin-top:6px; padding-left:24px">
+                                        <input class="input db-grow" placeholder="atribut (např. jmeno)" @bind="attr.Name" @bind:event="oninput" />
+                                        <input class="input db-short" placeholder="typ (INT…)" @bind="attr.Type" @bind:event="oninput" />
+                                        <label title="Primární klíč"><input type="checkbox" @bind="attr.Pk" /> PK</label>
+                                        <label title="Cizí klíč"><input type="checkbox" @bind="attr.Fk" /> FK</label>
+                                        <button type="button" class="btn btn-ghost btn-sm" title="Odebrat atribut" @onclick="() => entity.Attrs.Remove(attr)"><i data-lucide="x"></i></button>
+                                    </div>
+                                }
+                                <div style="margin-top:6px; padding-left:24px">
+                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => entity.Attrs.Add(new ErAttrModel())"><i data-lucide="plus"></i> Atribut</button>
+                                </div>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _model.AddEntity()"><i data-lucide="plus"></i> Entita</button>
+                    </section>
+
+                    <section class="db-card">
+                        <h6>Vztahy</h6>
+                        @for (var i = 0; i < _model.Rels.Count; i++)
+                        {
+                            var rel = _model.Rels[i];
+                            <div class="db-item">
+                                <div class="db-row">
+                                    <select class="select db-auto" @bind="rel.From">
+                                        <option value="">Entita…</option>
+                                        @foreach (var e in _model.Entities)
+                                        {
+                                            <option value="@e.Id">@EntityName(e)</option>
+                                        }
+                                    </select>
+                                    <select class="select db-auto" title="Kolik záznamů této entity patří k jednomu záznamu druhé" @bind="rel.FromCard">
+                                        @foreach (var (value, label) in ErBuilderModel.Cards)
+                                        {
+                                            <option value="@value">@label</option>
+                                        }
+                                    </select>
+                                    <span class="db-sep">—</span>
+                                    <select class="select db-auto" title="Kolik záznamů této entity patří k jednomu záznamu druhé" @bind="rel.ToCard">
+                                        @foreach (var (value, label) in ErBuilderModel.Cards)
+                                        {
+                                            <option value="@value">@label</option>
+                                        }
+                                    </select>
+                                    <select class="select db-auto" @bind="rel.To">
+                                        <option value="">Entita…</option>
+                                        @foreach (var e in _model.Entities)
+                                        {
+                                            <option value="@e.Id">@EntityName(e)</option>
+                                        }
+                                    </select>
+                                    <button type="button" class="btn btn-ghost btn-sm" title="Odebrat vztah" @onclick="() => _model.Rels.Remove(rel)"><i data-lucide="trash-2"></i></button>
+                                </div>
+                                <div class="db-row" style="margin-top:6px">
+                                    <input class="input db-grow" placeholder="popisek vztahu (např. patří do)" @bind="rel.Label" @bind:event="oninput" />
+                                    <label title="Neidentifikující vztah (čárkovaná čára)"><input type="checkbox" @bind="rel.Dashed" /> čárkovaně</label>
+                                </div>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_model.Entities.Count < 1)" @onclick="AddRel"><i data-lucide="plus"></i> Vztah</button>
+                        <p class="db-hint">Kardinalita u entity říká, kolik jejích záznamů patří k jednomu záznamu druhé entity. Třída <b>právě 1</b> — <b>0 a více</b> Žák: třída má libovolně žáků, žák patří do právě jedné třídy.</p>
+                    </section>
+
+                    <section class="db-card">
+                        <h6>Poznámky pod diagramem</h6>
+                        @for (var n = 0; n < _model.Notes.Count; n++)
+                        {
+                            var noteIndex = n;
+                            var note = _model.Notes[n];
+                            <div class="db-row db-item-plain">
+                                <input class="input db-grow" placeholder="např. Žák patří do právě jedné třídy" @bind="note.Text" @bind:event="oninput" />
+                                <button type="button" class="btn btn-ghost btn-sm" title="Odebrat" @onclick="() => _model.Notes.RemoveAt(noteIndex)"><i data-lucide="trash-2"></i></button>
+                            </div>
+                        }
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _model.Notes.Add(new GraphNoteRow())"><i data-lucide="plus"></i> Poznámka</button>
+                    </section>
+                </div>
+
+                <div class="db-side">
+                    <h6>Náhled</h6>
+                    <div class="db-preview">
+                        @if (string.IsNullOrEmpty(preview))
+                        {
+                            <p class="db-hint">Náhled se ukáže, jakmile diagram bude mít entity s názvem.</p>
+                        }
+                        else
+                        {
+                            @((MarkupString)preview)
+                        }
+                    </div>
+
+                    <h6>Text diagramu</h6>
+                    <pre class="db-code">@text</pre>
+
+                    <div class="db-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => Copy(text)"><i data-lucide="copy"></i> @(_copied ? "Zkopírováno" : "Kopírovat text")</button>
+                        <button type="button" class="btn btn-primary btn-sm" @onclick="() => Insert(text)"><i data-lucide="text-cursor-input"></i> Vložit do článku</button>
+                    </div>
+                    <p class="db-hint">Diagram se vloží na místo kurzoru v editoru. Text pak můžeš dál upravovat ručně (viz Nápověda → ER diagramy).</p>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    /// <summary>Current article text - used to pick the next free [erN] name.</summary>
+    [Parameter] public string? ExistingContent { get; set; }
+    [Parameter] public EventCallback<string> OnInsert { get; set; }
+
+    private ErBuilderModel _model = ErBuilderModel.Template("blank");
+    private bool _wasVisible;
+    private bool _copied;
+
+    protected override void OnParametersSet()
+    {
+        // Each time the dialog opens, name the block after the diagrams already in the article.
+        if (Visible && !_wasVisible)
+        {
+            _model.BlockName = ErBuilderModel.NextBlockName(ExistingContent);
+            _copied = false;
+        }
+        _wasVisible = Visible;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Visible) await JS.InvokeVoidAsync("initLucide");
+    }
+
+    private static string EntityName(ErEntityModel e) =>
+        string.IsNullOrWhiteSpace(e.Name) ? $"{e.Id} – (bez názvu)" : $"{e.Id} – {e.Name}";
+
+    private void LoadTemplate(string kind)
+    {
+        var name = _model.BlockName;
+        _model = ErBuilderModel.Template(kind);
+        _model.BlockName = name;
+    }
+
+    private void AddRel()
+    {
+        // Connect the last entity without any relationship to the one before it.
+        var lonely = _model.Entities.LastOrDefault(e => _model.Rels.All(r => r.From != e.Id && r.To != e.Id));
+        var to = lonely ?? _model.Entities[^1];
+        var toIndex = _model.Entities.IndexOf(to);
+        var from = toIndex > 0 ? _model.Entities[toIndex - 1] : _model.Entities[0];
+        _model.Rels.Add(new ErRelModel { From = from.Id, To = to.Id });
+    }
+
+    private void MoveEntity(int index, int delta)
+    {
+        var target = index + delta;
+        if (target < 0 || target >= _model.Entities.Count) return;
+        (_model.Entities[index], _model.Entities[target]) = (_model.Entities[target], _model.Entities[index]);
+    }
+
+    private async Task Copy(string text)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
+            _copied = true;
+        }
+        catch { /* clipboard blocked - the text is still selectable in the box */ }
+    }
+
+    private async Task Insert(string text)
+    {
+        await OnInsert.InvokeAsync(text);
+        _model = ErBuilderModel.Template("blank");
+        await Close();
+    }
+
+    private Task Close() => VisibleChanged.InvokeAsync(false);
+}

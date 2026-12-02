@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Tobiso.Api.Authentication;
+namespace Tobiso.Web.Shared.Security;
 
 public static class PasswordHasher
 {

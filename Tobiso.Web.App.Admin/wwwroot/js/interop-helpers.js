@@ -28,3 +28,16 @@ window.tobisoClearLegacyToken = function () {
         localStorage.removeItem('blinked_password');
     } catch { }
 };
+
+// Post editor drafts (AddPost / EditPost autosave) - plain localStorage, never throws.
+window.tobisoDraft = {
+    get(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+    },
+    set(key, value) {
+        try { localStorage.setItem(key, value); return true; } catch { return false; }
+    },
+    remove(key) {
+        try { localStorage.removeItem(key); } catch { }
+    }
+};

@@ -1071,6 +1071,163 @@ article video {
     fill: var(--color-text);
 }
 
+/* ER diagram ([er1] ... [/er1], Tobiso.Web.Shared/Graphs/ErRenderer.cs): entity tables joined by
+   crow's-foot relationship lines. Entities are wide, so the figure always spans the post width
+   (the SVG itself never upscales past its natural size). Click opens the lightbox. */
+.post-er {
+    clear: both;
+    width: 100%;
+    margin: var(--space-8) 0;
+    color: var(--color-text);
+    cursor: zoom-in;
+}
+
+.er-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+    font-family: var(--font-body);
+}
+
+.er-entity-body {
+    fill: var(--color-surface);
+}
+
+.er-entity-head {
+    fill: var(--color-accent-100);
+}
+
+.er-entity-border {
+    fill: none;
+    stroke: var(--color-accent-600);
+    stroke-width: 2;
+}
+
+.er-entity-sep {
+    stroke: var(--color-accent-600);
+    stroke-width: 1.5;
+}
+
+.er-entity-name {
+    fill: var(--color-accent-900);
+    font-family: var(--font-heading);
+}
+
+.er-attr {
+    fill: var(--color-text);
+}
+
+.er-attr-type {
+    fill: var(--color-neutral-600);
+}
+
+.er-key {
+    fill: var(--color-accent-2-700);
+    letter-spacing: 0.02em;
+}
+
+.er-edge,
+.er-mark {
+    fill: none;
+    stroke: var(--color-neutral-700);
+    stroke-width: 2;
+}
+
+.er-edge--dashed {
+    stroke-dasharray: 7 5;
+}
+
+.er-mark-circle {
+    fill: var(--color-bg);
+    stroke: var(--color-neutral-700);
+    stroke-width: 2;
+}
+
+.er-label-bg {
+    fill: var(--color-bg);
+}
+
+/* PK ↔ FK highlighting (image-lightbox.js bindErLinks): hovering, focusing or tapping a key row
+   lights up every row and relationship line sharing its data-er-link key in the same colour. */
+.er-row-bg {
+    fill: transparent;
+    transition: fill 120ms ease;
+}
+
+.er-row--link {
+    cursor: pointer;
+    outline: none;
+}
+
+.er-row--link:hover .er-row-bg,
+.er-row--link:focus-visible .er-row-bg {
+    fill: var(--color-accent-2-100);
+}
+
+.er-row.er-hl .er-row-bg {
+    fill: var(--color-accent-2-200);
+    stroke: var(--color-accent-2-600);
+    stroke-width: 1.5;
+}
+
+.er-row.er-hl .er-attr,
+.er-row.er-hl .er-key {
+    fill: var(--color-accent-2-900);
+    font-weight: 700;
+}
+
+.er-rel {
+    transition: opacity 120ms ease;
+}
+
+.er-rel.er-hl .er-edge,
+.er-rel.er-hl .er-mark,
+.er-rel.er-hl .er-mark-circle {
+    stroke: var(--color-accent-2-600);
+    stroke-width: 3;
+}
+
+.er-svg.er-active .er-rel:not(.er-hl) {
+    opacity: 0.3;
+}
+
+/* Relationship type badge (1:1, 1:N, N:M) above the line. */
+.er-type-bg {
+    fill: var(--color-accent-2-100);
+    stroke: var(--color-accent-2-600);
+    stroke-width: 1.25;
+}
+
+.er-type {
+    fill: var(--color-accent-2-900);
+    letter-spacing: 0.03em;
+}
+
+.er-rel-label {
+    transition: opacity 120ms ease;
+}
+
+.er-svg.er-active .er-rel-label:not(.er-hl) {
+    opacity: 0.3;
+}
+
+.er-hint {
+    font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .er-row-bg,
+    .er-rel,
+    .er-rel-label {
+        transition: none;
+    }
+}
+
+.er-edge-label {
+    fill: var(--color-text);
+}
+
 .venn-circle {
     fill-opacity: 0.28;
     stroke-opacity: 0.9;
@@ -1089,7 +1246,8 @@ article video {
 }
 
 .post-flowchart figcaption,
-.post-venn figcaption {
+.post-venn figcaption,
+.post-er figcaption {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -1214,7 +1372,8 @@ article video {
 
 /* Enlarged copy in the lightbox: the card may grow past the SVG's natural size. */
 .post-flowchart.post-graph--lightbox,
-.post-venn.post-graph--lightbox {
+.post-venn.post-graph--lightbox,
+.post-er.post-graph--lightbox {
     float: none;
     width: 100%;
     margin: 0;
@@ -1222,13 +1381,15 @@ article video {
 }
 
 .post-graph--lightbox .fc-svg,
-.post-graph--lightbox .venn-svg {
+.post-graph--lightbox .venn-svg,
+.post-graph--lightbox .er-svg {
     max-width: none !important;
     max-height: 75vh;
 }
 
 .post-flowchart.post-graph--lightbox .post-graph-title,
-.post-venn.post-graph--lightbox .post-graph-title {
+.post-venn.post-graph--lightbox .post-graph-title,
+.post-er.post-graph--lightbox .post-graph-title {
     font-size: 20px;
 }
 

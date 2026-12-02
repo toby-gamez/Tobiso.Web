@@ -1,0 +1,24 @@
+@* Offers to restore a post draft that autosave kept in localStorage. *@
+@if (Draft != null)
+{
+    <div class="draft-banner" role="status">
+        <span class="draft-banner-text">
+            <i data-lucide="file-clock"></i>
+            Máte neuložený koncept z @Draft.SavedAt.ToString("d. M. yyyy H:mm").
+            @if (!string.IsNullOrWhiteSpace(Draft.Title))
+            {
+                <strong>„@Draft.Title“</strong>
+            }
+        </span>
+        <span class="draft-banner-actions">
+            <button type="button" class="btn btn-primary btn-sm" @onclick="OnRestore"><i data-lucide="rotate-ccw"></i> Obnovit</button>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="OnDiscard"><i data-lucide="trash-2"></i> Zahodit</button>
+        </span>
+    </div>
+}
+
+@code {
+    [Parameter] public PostDraft? Draft { get; set; }
+    [Parameter] public EventCallback OnRestore { get; set; }
+    [Parameter] public EventCallback OnDiscard { get; set; }
+}

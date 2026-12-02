@@ -23,9 +23,14 @@
     <Routes @rendermode="InteractiveServer" />
     <script src="https://cdn.jsdelivr.net/npm/lucide@0.453.0/dist/umd/lucide.min.js"></script>
     <script src="js/lucide-init.js"></script>
-    <script src="js/interop-helpers.js"></script>
+    <script src="js/interop-helpers.js?v=@AssetVersion"></script>
     <script src="_framework/blazor.web.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/easymde@2.18.0/dist/easymde.min.js"></script>
 </body>
 
 </html>
+
+@code {
+    // Changes on every build so browsers never keep a stale copy of our own scripts.
+    private static readonly string AssetVersion = typeof(App).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..8];
+}

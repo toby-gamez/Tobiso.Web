@@ -154,6 +154,8 @@ public class PdfController : ControllerBase
         content = FlowchartRenderer.ExtractBlocks(content, flowcharts);
         var vennDiagrams = new List<string>();
         content = VennRenderer.ExtractBlocks(content, vennDiagrams);
+        var erDiagrams = new List<string>();
+        content = ErRenderer.ExtractBlocks(content, erDiagrams);
 
         // Replace markdown mailto links before processing
         content = ReplaceMarkdownMailtoInText(content);
@@ -283,6 +285,7 @@ public class PdfController : ControllerBase
         html = GraphRenderer.RestoreBlocks(html, graphs);
         html = FlowchartRenderer.RestoreBlocks(html, flowcharts);
         html = VennRenderer.RestoreBlocks(html, vennDiagrams);
+        html = ErRenderer.RestoreBlocks(html, erDiagrams);
         return html;
     }
 

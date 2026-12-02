@@ -213,7 +213,9 @@
     {
         _disposed = true;
         AuthState.AuthenticationStateChanged -= OnAuthStateChanged;
-        _dbLock.Dispose();
+        // _dbLock is intentionally not disposed: an in-flight async load may still call
+        // WaitAsync/Release after Dispose (ObjectDisposedException). SemaphoreSlim holds no
+        // unmanaged resources unless AvailableWaitHandle is used, so the GC reclaims it.
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -239,6 +241,11 @@
         {
             // Circuit disconnected (e.g. navigating away) while this call was in
             // flight - nothing to recover from, UI is being torn down regardless.
+        }
+        catch (Exception) when (_disposed)
+        {
+            // Navigated away while LoadAnonymousCreditsAsync was awaiting (e.g. the circuit's
+            // DbContext is already gone) - same teardown case as OnInitializedAsync.
         }
     }
 

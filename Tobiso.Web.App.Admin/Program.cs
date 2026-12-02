@@ -272,16 +272,14 @@ app.Use(async (context, next) =>
 app.UseStaticFiles();
 app.UseRouting();
 
-app.UseAuthentication();
-app.UseAuthorization();
-app.UseRateLimiter();
-app.UseAntiforgery();
-
-// Redirect 401 to login page (pages only - API callers, including the login fetch, need the real status)
+// Redirect 401 to login page (pages only - API callers, including the login fetch, need the real status).
+// Must wrap UseAuthentication/UseAuthorization: the authorization middleware short-circuits with the
+// 401 itself, so a middleware registered after it never sees the response.
 app.Use(async (context, next) =>
 {
     await next();
     if (context.Response.StatusCode == StatusCodes.Status401Unauthorized
+        && !context.Response.HasStarted
         && !context.Request.Path.StartsWithSegments("/login")
         && !context.Request.Path.StartsWithSegments("/api")
         && !context.Request.Path.StartsWithSegments("/_"))
@@ -289,6 +287,11 @@ app.Use(async (context, next) =>
         context.Response.Redirect("/login");
     }
 });
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.UseAntiforgery();
 
 app.MapControllers();
 

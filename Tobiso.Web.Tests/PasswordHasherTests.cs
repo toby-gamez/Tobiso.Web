@@ -1,3 +1,4 @@
+using Tobiso.Web.Shared.Security;
 using Tobiso.Api.Authentication;
 
 namespace Tobiso.Web.Tests;

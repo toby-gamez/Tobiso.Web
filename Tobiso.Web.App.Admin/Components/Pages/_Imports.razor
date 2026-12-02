@@ -1,0 +1,6 @@
+@using Microsoft.AspNetCore.Authorization
+@* Every admin page requires the admin policy (bare [Authorize] = role "admin", see AuthPolicies).
+   Enforced twice: by endpoint authorization on the first HTTP request (401 -> /login) and by
+   AuthorizeRouteView in Routes.razor on in-circuit navigation. MainLayout's gate is a third layer.
+   Pages that must stay public opt out with @attribute [AllowAnonymous]. *@
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]

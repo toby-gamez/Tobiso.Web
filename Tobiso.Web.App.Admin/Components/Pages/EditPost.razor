@@ -9,6 +9,7 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IConfiguration Configuration
 @inject System.Net.Http.HttpClient Http
+@implements IAsyncDisposable
 
 <PageTitle>Editace článku</PageTitle>
 
@@ -25,6 +26,8 @@
         <button type="button" class="modal-close" aria-label="Zavřít" @onclick="() => _successMessage = null"><i data-lucide="x"></i></button>
     </div>
 }
+
+<DraftRestoreBanner Draft="_pendingDraft" OnRestore="RestoreDraft" OnDiscard="DiscardDraft" />
 
 @if (post == null)
 {
@@ -79,6 +82,7 @@ else
                 <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showGraphBuilder = true"><i data-lucide="chart-spline"></i> Generátor grafu</button>
                 <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showFlowchartBuilder = true"><i data-lucide="workflow"></i> Vývojový diagram</button>
                 <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showVennBuilder = true"><i data-lucide="circles-three"></i> Vennův diagram</button>
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showErBuilder = true"><i data-lucide="database"></i> ER diagram</button>
                 <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showLegend = true"><i data-lucide="help-circle"></i> Nápověda k formátování</button>
             </div>
             <GrammarCheckPanel Issues="grammarIssues" />
@@ -138,6 +142,7 @@ else
             <button type="button" class="btn btn-secondary" title="Vygenerovat tahák (PDF) pomocí AI" @onclick="OpenCheatSheetModal">
                 <i data-lucide="file-text"></i> Tahák
             </button>
+            <DraftStatus Autosave="_autosave" />
         </div>
     </EditForm>
 
@@ -319,6 +324,7 @@ else
 <GraphBuilder @bind-Visible="_showGraphBuilder" ExistingContent="@_editContent" OnInsert="InsertGraph" />
 <FlowchartBuilder @bind-Visible="_showFlowchartBuilder" ExistingContent="@_editContent" OnInsert="InsertGraph" />
 <VennBuilder @bind-Visible="_showVennBuilder" ExistingContent="@_editContent" OnInsert="InsertGraph" />
+<ErBuilder @bind-Visible="_showErBuilder" ExistingContent="@_editContent" OnInsert="InsertGraph" />
 
 @code {
     [Parameter]
@@ -328,6 +334,7 @@ else
     private bool _showGraphBuilder = false;
     private bool _showFlowchartBuilder = false;
     private bool _showVennBuilder = false;
+    private bool _showErBuilder = false;
 
     private async Task InsertGraph(string block)
     {
@@ -379,6 +386,9 @@ else
 
     private bool _sortFirst;
     private int? _sortAfterPostId;
+
+    private PostDraftAutosave? _autosave;
+    private PostDraft? _pendingDraft;
 
     protected override async Task OnInitializedAsync()
     {
@@ -448,6 +458,62 @@ else
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await JS.InvokeVoidAsync("initLucide");
+
+        if (post != null && _autosave == null)
+        {
+            _autosave = new PostDraftAutosave(JS, PostDraftAutosave.KeyForPost(Id), CaptureDraft, InvokeAsync, StateHasChanged);
+            _autosave.ResetBaseline();
+            var stored = await _autosave.LoadAsync();
+            if (stored != null && !stored.SameAs(CaptureDraft()))
+            {
+                _pendingDraft = stored;
+                _autosave.Paused = true; // keep the stored draft until the admin decides
+            }
+            _autosave.Start();
+            if (_pendingDraft != null) StateHasChanged();
+        }
+    }
+
+    private PostDraft CaptureDraft() => new()
+    {
+        Title = post?.Title,
+        FilePath = post?.FilePath,
+        CategoryId = post?.CategoryId,
+        GradeId = _selectedGradeId,
+        Content = _editContent,
+        SortFirst = _sortFirst,
+        SortAfterPostId = _sortAfterPostId
+    };
+
+    private async Task RestoreDraft()
+    {
+        if (_pendingDraft == null || _autosave == null || post == null) return;
+        var d = _pendingDraft;
+        _pendingDraft = null;
+        // Switch to the draft's grade first so the baseline is that version's server content.
+        if (d.GradeId.HasValue && d.GradeId != _selectedGradeId)
+            await OnGradeChanged(d.GradeId);
+        post.Title = d.Title ?? string.Empty;
+        post.FilePath = d.FilePath ?? string.Empty;
+        post.CategoryId = d.CategoryId;
+        _sortFirst = d.SortFirst;
+        _sortAfterPostId = d.SortAfterPostId;
+        if (markdownEditor != null) await markdownEditor.SetValue(d.Content ?? string.Empty);
+        else _editContent = d.Content ?? string.Empty;
+        _autosave.Paused = false;
+    }
+
+    private async Task DiscardDraft()
+    {
+        if (_autosave == null) return;
+        _pendingDraft = null;
+        await _autosave.ClearAsync();
+        _autosave.Paused = false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_autosave != null) await _autosave.DisposeAsync();
     }
 
     private async Task SaveVideoAsync()
@@ -583,6 +649,7 @@ else
 
             errorMessage = null;
             _successMessage = "Změny uloženy.";
+            if (_autosave != null) await _autosave.ClearAsync();
             // Force a fresh, explicit choice for the next save too.
             _editType = null;
             _isCheckedChoice = null;
@@ -690,6 +757,8 @@ else
             _editType = null;
             _isCheckedChoice = null;
             grammarIssues.Clear();
+            // The editor now shows this version's server content.
+            _autosave?.ResetBaseline();
         }
         catch (Exception ex)
         {
@@ -706,6 +775,7 @@ else
         try
         {
             await Api.DeletePost(post.Id);
+            if (_autosave != null) await _autosave.ClearAsync();
             Navigation.NavigateTo("/");
         }
         catch (Exception ex)

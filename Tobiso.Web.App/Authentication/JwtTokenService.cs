@@ -1,3 +1,4 @@
+using Tobiso.Web.Shared.Security;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,11 +12,13 @@ public class JwtTokenService
 {
     private readonly IConfiguration _config;
     private readonly ILogger<JwtTokenService> _logger;
+    private readonly IHostEnvironment _environment;
 
-    public JwtTokenService(IConfiguration config, ILogger<JwtTokenService> logger)
+    public JwtTokenService(IConfiguration config, ILogger<JwtTokenService> logger, IHostEnvironment environment)
     {
         _config = config;
         _logger = logger;
+        _environment = environment;
     }
 
     public static readonly TimeSpan StudentTokenLifetime = TimeSpan.FromDays(30);
@@ -49,31 +52,16 @@ public class JwtTokenService
             return null;
         }
 
-        var expectedUsername     = _config["Auth:Basic:Username"];
-        var expectedPasswordHash = _config["Auth:Basic:PasswordHash"];
-        var expectedPassword     = _config["Auth:Basic:Password"];
-        var userId               = _config["Auth:Basic:UserId"] ?? "1";
+        var userId = _config["Auth:Basic:UserId"] ?? "1";
 
-        var usernameMatch = CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(username ?? string.Empty),
-            Encoding.UTF8.GetBytes(expectedUsername ?? string.Empty));
+        // Same check as BasicAuthHandler; plaintext Auth:Basic:Password only in Development.
+        var valid = AdminCredentials.Verify(username, password,
+            _config["Auth:Basic:Username"],
+            _config["Auth:Basic:PasswordHash"],
+            _config["Auth:Basic:Password"],
+            allowPlaintext: _environment.IsDevelopment());
 
-        // Prefer a PBKDF2 hash (Auth:Basic:PasswordHash). Fall back to a plaintext
-        // Auth:Basic:Password for backward compatibility while configs are migrated.
-        // Mirrors BasicAuthHandler.cs - keep both in sync.
-        bool passwordMatch;
-        if (!string.IsNullOrEmpty(expectedPasswordHash))
-        {
-            passwordMatch = PasswordHasher.Verify(password ?? string.Empty, expectedPasswordHash);
-        }
-        else
-        {
-            passwordMatch = CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(password ?? string.Empty),
-                Encoding.UTF8.GetBytes(expectedPassword ?? string.Empty));
-        }
-
-        if (!usernameMatch || !passwordMatch)
+        if (!valid)
         {
             AdminLoginThrottle.RecordFailure(clientIp);
             _logger.LogWarning("JWT login failed - invalid credentials from {Ip}", clientIp);

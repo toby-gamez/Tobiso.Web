@@ -19,6 +19,7 @@
                     <button type="button" class="seg-btn @(_tab == Tab.Graphs ? "active" : "")" @onclick="() => _tab = Tab.Graphs">Grafy</button>
                     <button type="button" class="seg-btn @(_tab == Tab.Flowcharts ? "active" : "")" @onclick="() => _tab = Tab.Flowcharts">Vývojové diagramy</button>
                     <button type="button" class="seg-btn @(_tab == Tab.Venn ? "active" : "")" @onclick="() => _tab = Tab.Venn">Vennovy diagramy</button>
+                    <button type="button" class="seg-btn @(_tab == Tab.Er ? "active" : "")" @onclick="() => _tab = Tab.Er">ER diagramy</button>
                 </div>
 
                 @if (_tab == Tab.Graphs)
@@ -322,6 +323,71 @@ note: Průnik tvoří společní dělitelé.
                         </ul>
                     </section>
                 }
+                else if (_tab == Tab.Er)
+                {
+                    <p class="fl-note fl-lead">ER diagram (entity a vztahy mezi nimi, např. návrh databáze) se popíše textem mezi značky <code>[er1]</code> a <code>[/er1]</code>: entity s atributy a pak vztahy. Rozmístění se spočítá samo, vztahy se kreslí v notaci „vraní stopa“. Diagram se roztáhne přes celou šířku, přizpůsobí se světlému i tmavému režimu a po kliknutí se otevře přes celou obrazovku.</p>
+                    <p class="fl-note fl-lead">Nemusíš ho psát ručně: tlačítko <b>ER diagram</b> pod editorem ho poskládá z formuláře s živým náhledem a vloží na místo kurzoru.</p>
+
+                    <section class="fl-section">
+                        <h6>Rychlý start — zkopíruj a uprav</h6>
+                        <pre class="fl-pre">[er1]
+title: Žáci a třídy
+entity(id: t): Třída
+- id_tridy: INT PK
+- nazev: CHAR(3)
+entity(id: z): Žák
+- id_zaka: INT PK
+- jmeno: VARCHAR(50)
+- id_tridy: INT FK
+t 1 -- 0..N z (má)
+[/er1]</pre>
+                    </section>
+
+                    <section class="fl-section">
+                        <h6>Entity a atributy</h6>
+                        <table class="fl-table fl-table--wrap">
+                            <tbody>
+                                <tr><td><code>entity(id: z): Žák</code></td><td>Entita (tabulka) — také <code>entita</code>, <code>tabulka</code>. Bez <code>id</code> se na ni odkazuje názvem.</td></tr>
+                                <tr><td><code>entity(id: z, color: BLUE): Žák</code></td><td>Entita s vlastní barvou záhlaví (jména jako u grafů)</td></tr>
+                                <tr><td><code>- jmeno: VARCHAR(50)</code></td><td>Atribut pod entitou; typ za dvojtečkou je nepovinný</td></tr>
+                                <tr><td><code>- id_zaka: INT PK</code></td><td>Primární klíč (podtržený). Dále <code>FK</code> cizí klíč, <code>UQ</code> unikátní; lze i víc najednou (<code>PK FK</code>).</td></tr>
+                                <tr><td><code>- autor: INT FK(a.id)</code></td><td>Cizí klíč s výslovným cílem: entita <code>a</code>, atribut <code>id</code>. Stačí i jen <code>FK(a)</code> (vezme se její primární klíč).</td></tr>
+                            </tbody>
+                        </table>
+                        <p class="fl-note"><b>Interaktivita:</b> když čtenář najede myší na cizí klíč (nebo na něj klepne), stejnou barvou se zvýrazní primární klíč, na který odkazuje, i čára vztahu mezi nimi — a naopak. Cíl cizího klíče se najde sám: primární klíč stejného jména v propojené entitě (<code>Žák.id_tridy</code> → <code>Třída.id_tridy</code>), pak propojená entita podle názvu (<code>Kniha.id_autora</code> → <code>Autor</code>), pak jediná propojená entita s jedním primárním klíčem. Když to nesedí, napiš cíl ručně přes <code>FK(…)</code>. Pod diagramem se pak ukáže krátká nápověda pro čtenáře.</p>
+                    </section>
+
+                    <section class="fl-section">
+                        <h6>Vztahy a kardinalita</h6>
+                        <p class="fl-note">Vztah se píše <code>a KARDINALITA -- KARDINALITA b (popisek)</code>. Kardinalita u entity říká, kolik jejích záznamů patří k jednomu záznamu druhé entity: <code>t 1 -- 0..N z</code> = třída má 0 a více žáků, žák patří do právě 1 třídy.</p>
+                        <table class="fl-table fl-table--wrap">
+                            <tbody>
+                                <tr><td><code>1</code> &nbsp;nebo&nbsp; <code>||</code></td><td>právě jeden (dvě čárky)</td></tr>
+                                <tr><td><code>0..1</code> &nbsp;nebo&nbsp; <code>|o</code></td><td>nejvýš jeden (kroužek a čárka)</td></tr>
+                                <tr><td><code>1..N</code> &nbsp;nebo&nbsp; <code>}|</code></td><td>jeden a více (čárka a vraní stopa)</td></tr>
+                                <tr><td><code>0..N</code> &nbsp;nebo&nbsp; <code>}o</code></td><td>žádný nebo více (kroužek a vraní stopa)</td></tr>
+                                <tr><td><code>N</code> (také <code>M</code>, <code>*</code>)</td><td>více, bez určení minima (jen vraní stopa)</td></tr>
+                                <tr><td><code>a 1 .. 0..N b</code></td><td>Dvě tečky místo <code>--</code> nakreslí čárkovanou čáru (neidentifikující vztah)</td></tr>
+                            </tbody>
+                        </table>
+                        <ul class="fl-note">
+                            <li>Funguje i zápis z Mermaidu: <code>ZAKAZNIK ||--o{ OBJEDNAVKA : vytváří</code> (na pravé straně zrcadlově <code>o|</code>, <code>|{</code>, <code>o{</code>).</li>
+                            <li>Entita, která je jen ve vztahu a nemá vlastní řádek, se vytvoří sama (bez atributů).</li>
+                            <li>Nad čarou vztahu se sám ukáže jeho typ podle kardinalit: <b>1:1</b>, <b>1:N</b> (i když je „N“ vlevo) nebo <b>N:M</b>. Když jeden konec kardinalitu nemá, typ se nezobrazí. Vypnout jde řádkem <code>types: off</code> (také <code>typy: ne</code>).</li>
+                            <li>Vztah M:N se kreslí přes spojovací tabulku: dva vztahy 1 — 0..N do ní.</li>
+                            <li>Vztah entity se sebou samou (např. nadřízený zaměstnance) se vede smyčkou pod entitou.</li>
+                        </ul>
+                    </section>
+
+                    <section class="fl-section">
+                        <h6>Další řádky a pozor na</h6>
+                        <ul class="fl-note">
+                            <li><code>title: …</code> nadpis, <code>note: …</code> poznámka pod diagramem (lze víc), <code>direction: down</code> kreslí shora dolů (výchozí je zleva doprava). Řádek začínající <code>//</code> se ignoruje.</li>
+                            <li>Opakovaná id, neznámé kardinality a nesrozumitelné vztahy se vypíšou jako upozornění pod diagramem; ostatní se vykreslí normálně.</li>
+                            <li>Uvnitř bloku kódu <code>```</code> se diagram nevykreslí (zůstane jako text).</li>
+                        </ul>
+                    </section>
+                }
                 else
                 {
                     <section class="fl-section">
@@ -452,7 +518,7 @@ note: Průnik tvoří společní dělitelé.
                     <section class="fl-section">
                         <h6>Grafy</h6>
                         <p class="fl-note">Grafy (osy, křivky, body, funkce) se píšou do bloku <code>[graf1]</code> … <code>[/graf1]</code> — celý návod je v záložce <a href="" @onclick="() => _tab = Tab.Graphs" @onclick:preventDefault>Grafy</a>.</p>
-                        <p class="fl-note">Vývojové diagramy se píšou do bloku <code>[vyvoj1]</code> … <code>[/vyvoj1]</code> (záložka <a href="" @onclick="() => _tab = Tab.Flowcharts" @onclick:preventDefault>Vývojové diagramy</a>) a Vennovy diagramy do bloku <code>[venn1]</code> … <code>[/venn1]</code> (záložka <a href="" @onclick="() => _tab = Tab.Venn" @onclick:preventDefault>Vennovy diagramy</a>).</p>
+                        <p class="fl-note">Vývojové diagramy se píšou do bloku <code>[vyvoj1]</code> … <code>[/vyvoj1]</code> (záložka <a href="" @onclick="() => _tab = Tab.Flowcharts" @onclick:preventDefault>Vývojové diagramy</a>) Vennovy diagramy do bloku <code>[venn1]</code> … <code>[/venn1]</code> (záložka <a href="" @onclick="() => _tab = Tab.Venn" @onclick:preventDefault>Vennovy diagramy</a>) a ER diagramy do bloku <code>[er1]</code> … <code>[/er1]</code> (záložka <a href="" @onclick="() => _tab = Tab.Er" @onclick:preventDefault>ER diagramy</a>).</p>
                     </section>
 
                     <section class="fl-section">
@@ -471,7 +537,7 @@ note: Průnik tvoří společní dělitelé.
     [Parameter] public bool Visible { get; set; }
     [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
 
-    private enum Tab { Formatting, Graphs, Flowcharts, Venn }
+    private enum Tab { Formatting, Graphs, Flowcharts, Venn, Er }
 
     private Tab _tab = Tab.Formatting;
 

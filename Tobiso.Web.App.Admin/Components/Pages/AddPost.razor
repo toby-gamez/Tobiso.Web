@@ -7,6 +7,7 @@
 @inject ITobisoWebApi Api
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@implements IAsyncDisposable
 
 <PageTitle>Přidat nový článek</PageTitle>
 
@@ -16,6 +17,8 @@
 {
     <div class="alert-error">@errorMessage</div>
 }
+
+<DraftRestoreBanner Draft="_pendingDraft" OnRestore="RestoreDraft" OnDiscard="DiscardDraft" />
 
 <EditForm Model="request" OnValidSubmit="HandleValidSubmit">
     <DataAnnotationsValidator />
@@ -58,6 +61,7 @@
             <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showGraphBuilder = true"><i data-lucide="chart-spline"></i> Generátor grafu</button>
             <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showFlowchartBuilder = true"><i data-lucide="workflow"></i> Vývojový diagram</button>
             <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showVennBuilder = true"><i data-lucide="circles-three"></i> Vennův diagram</button>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showErBuilder = true"><i data-lucide="database"></i> ER diagram</button>
             <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showLegend = true"><i data-lucide="help-circle"></i> Nápověda k formátování</button>
         </div>
         <GrammarCheckPanel Issues="grammarIssues" />
@@ -113,6 +117,7 @@
     <div class="form-actions">
         <button type="submit" class="btn btn-primary" disabled="@(!CanSave)">Přidat článek</button>
         <button type="button" class="btn btn-secondary" @onclick="GoBack">Zpět</button>
+        <DraftStatus Autosave="_autosave" />
     </div>
 </EditForm>
 
@@ -130,12 +135,14 @@
 <GraphBuilder @bind-Visible="_showGraphBuilder" ExistingContent="@request.Content" OnInsert="InsertGraph" />
 <FlowchartBuilder @bind-Visible="_showFlowchartBuilder" ExistingContent="@request.Content" OnInsert="InsertGraph" />
 <VennBuilder @bind-Visible="_showVennBuilder" ExistingContent="@request.Content" OnInsert="InsertGraph" />
+<ErBuilder @bind-Visible="_showErBuilder" ExistingContent="@request.Content" OnInsert="InsertGraph" />
 
 @code {
     private bool _showLegend = false;
     private bool _showGraphBuilder = false;
     private bool _showFlowchartBuilder = false;
     private bool _showVennBuilder = false;
+    private bool _showErBuilder = false;
 
     private async Task InsertGraph(string block)
     {
@@ -150,6 +157,10 @@
     private bool isChecking = false;
     private List<CreateQuestionRequest> pendingQuestions = new();
     private List<RelatedLinkSelection> _related = new();
+
+    private PostDraftAutosave? _autosave;
+    private PostDraft? _pendingDraft;
+    private bool _dataLoaded;
 
     /// <summary>"fix" | "edit" | null. Never defaulted - every save requires an explicit, conscious choice.</summary>
     private string? _editType;
@@ -188,6 +199,7 @@
             // default to highest available grade
             if (grades.Any())
                 request.GradeId = grades.OrderByDescending(g => g.Level).First().Id;
+            _dataLoaded = true;
         }
         catch (Exception ex)
         {
@@ -198,6 +210,60 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await JS.InvokeVoidAsync("initLucide");
+
+        if (_dataLoaded && _autosave == null)
+        {
+            _autosave = new PostDraftAutosave(JS, PostDraftAutosave.KeyForNew, CaptureDraft, InvokeAsync, StateHasChanged);
+            _autosave.ResetBaseline();
+            var stored = await _autosave.LoadAsync();
+            if (stored != null && !stored.SameAs(CaptureDraft()))
+            {
+                _pendingDraft = stored;
+                _autosave.Paused = true; // keep the stored draft until the admin decides
+            }
+            _autosave.Start();
+            if (_pendingDraft != null) StateHasChanged();
+        }
+    }
+
+    private PostDraft CaptureDraft() => new()
+    {
+        Title = request.Title,
+        FilePath = request.FilePath,
+        CategoryId = request.CategoryId,
+        GradeId = request.GradeId,
+        Content = request.Content,
+        SortFirst = request.SortFirst,
+        SortAfterPostId = request.SortAfterPostId
+    };
+
+    private async Task RestoreDraft()
+    {
+        if (_pendingDraft == null || _autosave == null) return;
+        var d = _pendingDraft;
+        request.Title = d.Title ?? string.Empty;
+        request.FilePath = d.FilePath ?? string.Empty;
+        request.CategoryId = d.CategoryId;
+        request.GradeId = d.GradeId;
+        request.SortFirst = d.SortFirst;
+        request.SortAfterPostId = d.SortAfterPostId;
+        if (markdownEditor != null) await markdownEditor.SetValue(d.Content ?? string.Empty);
+        else request.Content = d.Content ?? string.Empty;
+        _pendingDraft = null;
+        _autosave.Paused = false;
+    }
+
+    private async Task DiscardDraft()
+    {
+        if (_autosave == null) return;
+        _pendingDraft = null;
+        await _autosave.ClearAsync();
+        _autosave.Paused = false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_autosave != null) await _autosave.DisposeAsync();
     }
 
     private async Task CheckGrammar()
@@ -255,6 +321,7 @@
         {
             var created = await Api.CreatePost(request);
             errorMessage = null;
+            if (_autosave != null) await _autosave.ClearAsync();
 
             foreach (var q in pendingQuestions)
             {

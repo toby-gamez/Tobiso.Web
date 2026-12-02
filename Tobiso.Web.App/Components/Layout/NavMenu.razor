@@ -251,6 +251,9 @@
         // when this runs, so we'd otherwise render as anonymous and never recover
         // since NavMenu lives in the Layout and isn't recreated on navigation.
         AuthState.AuthenticationStateChanged += OnAuthStateChanged;
+        // Re-render on every navigation so the active rail item follows the URL;
+        // the Layout doesn't reliably re-render NavMenu on enhanced/internal navigation.
+        Nav.LocationChanged += OnLocationChanged;
 
         try
         {
@@ -306,10 +309,18 @@
         }
     }
 
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (_disposed) return;
+        _mobileMenuOpen = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     protected override void Dispose(bool disposing)
     {
         _disposed = true;
         AuthState.AuthenticationStateChanged -= OnAuthStateChanged;
+        Nav.LocationChanged -= OnLocationChanged;
         base.Dispose(disposing);
     }
 

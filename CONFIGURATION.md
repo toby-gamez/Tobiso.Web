@@ -42,9 +42,21 @@ Replace the following placeholders with your actual values:
 - `DefaultConnection`: Entity Framework database connection string
 
 ### Auth.Basic
+Used by `Tobiso.Web.App`, `Tobiso.Web.App.Admin` (admin login) and `Tobiso.Web.Files` (uploads).
 - `Username`: Basic authentication username
-- `Password`: Basic authentication password  
+- `PasswordHash`: PBKDF2 hash of the password (**required outside Development**)
+- `Password`: plaintext password — honoured **only in Development**, and only when `PasswordHash` is empty
 - `UserId`: User identifier (GUID)
+
+Generate a `PasswordHash` (prompts for the password, prints the hash; format `PBKDF2:<iterations>:<salt>:<hash>`):
+
+```bash
+python3 -c "import getpass,os,hashlib,base64;p=getpass.getpass().encode();s=os.urandom(16);print('PBKDF2:600000:'+base64.b64encode(s).decode()+':'+base64.b64encode(hashlib.pbkdf2_hmac('sha256',p,s,600000,32)).decode())"
+```
+
+Repeated failed logins lock out the client (IPv4 address or IPv6 /64) for 15 minutes after 10 failures, and all admin logins for up to an hour after 200 failures in total (distributed guessing). The lockout is per process.
+
+The Admin app's `Files:BasicAuth:Password` stays plaintext — it is the *client* credential the admin sends to `Tobiso.Web.Files`, which verifies it against its own `Auth:Basic:PasswordHash`.
 
 ### Api
 - `BaseAddress`: Base URL for API calls

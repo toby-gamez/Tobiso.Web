@@ -1,0 +1,12 @@
+@* Small "draft saved" indicator shown next to the form actions. *@
+@if (Autosave is { IsDirty: true, LastSavedAt: { } at })
+{
+    <span class="draft-status" title="Rozepsané změny se průběžně ukládají v tomto prohlížeči.">
+        <i data-lucide="cloud-off"></i> Neuloženo · koncept uložen @at.ToString("H:mm:ss")
+    </span>
+}
+<NavigationLock ConfirmExternalNavigation="@(Autosave?.IsDirty == true)" />
+
+@code {
+    [Parameter] public PostDraftAutosave? Autosave { get; set; }
+}

@@ -580,7 +580,7 @@
     color: var(--color-accent-900);
 }
 
-/* Flowchart + Venn previews for their builders - mirror the .post-flowchart / .post-venn styles in
+/* Flowchart + Venn + ER previews for their builders - mirror the .post-flowchart / .post-venn styles in
    Tobiso.Web.App/wwwroot/css/organic.css (keep in sync), minus lightbox/zoom cursor. */
 .post-flowchart,
 .post-venn {
@@ -616,8 +616,30 @@
 .db-preview .venn-ops { display: none; }
 .venn-universe { fill: none; stroke: var(--color-neutral-600); stroke-width: 1.5; }
 
+.post-er { margin: 0; color: var(--color-text); }
+.er-svg { display: block; width: 100%; height: auto; margin: 0 auto; font-family: var(--font-body); }
+.er-entity-body { fill: var(--color-surface); }
+.er-entity-head { fill: var(--color-accent-100); }
+.er-entity-border { fill: none; stroke: var(--color-accent-600); stroke-width: 2; }
+.er-entity-sep { stroke: var(--color-accent-600); stroke-width: 1.5; }
+.er-entity-name { fill: var(--color-accent-900); font-family: var(--font-heading); }
+.er-attr, .er-edge-label { fill: var(--color-text); }
+.er-attr-type { fill: var(--color-neutral-600); }
+.er-key { fill: var(--color-accent-2-700); letter-spacing: 0.02em; }
+.er-edge, .er-mark { fill: none; stroke: var(--color-neutral-700); stroke-width: 2; }
+.er-edge--dashed { stroke-dasharray: 7 5; }
+.er-mark-circle { fill: var(--color-bg); stroke: var(--color-neutral-700); stroke-width: 2; }
+.er-label-bg { fill: var(--color-bg); }
+.er-row-bg { fill: transparent; }
+.er-type-bg { fill: var(--color-accent-2-100); stroke: var(--color-accent-2-600); stroke-width: 1.25; }
+.er-type { fill: var(--color-accent-2-900); letter-spacing: 0.03em; }
+.er-row--link { cursor: help; outline: none; }
+.er-row--link:hover .er-row-bg { fill: var(--color-accent-2-200); }
+.er-hint { font-style: italic; }
+
 .post-flowchart figcaption,
-.post-venn figcaption {
+.post-venn figcaption,
+.post-er figcaption {
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -831,4 +853,38 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 6px;
+}
+
+/* ---------- Post drafts (autosave) ---------- */
+.draft-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+    background: var(--color-accent-2-100);
+    color: var(--color-accent-2-900);
+    border: 1px solid var(--color-accent-2-300);
+    border-radius: var(--radius-lg);
+}
+
+.draft-banner-text {
+    flex: 1 1 240px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.draft-banner-actions {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.draft-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--color-neutral-600);
 }

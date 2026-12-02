@@ -12,10 +12,12 @@ namespace Tobiso.Web.App.Controllers;
 public class RelatedPostsController : ControllerBase
 {
     private readonly IRelatedPostService _relatedPostService;
+    private readonly ILogger<RelatedPostsController> _logger;
 
-    public RelatedPostsController(IRelatedPostService relatedPostService)
+    public RelatedPostsController(IRelatedPostService relatedPostService, ILogger<RelatedPostsController> logger)
     {
         _relatedPostService = relatedPostService;
+        _logger = logger;
     }
     
     [AllowAnonymous]
@@ -29,7 +31,7 @@ public class RelatedPostsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, GetFullExceptionDetail(ex));
+            return StatusCode(500, LogAndHideError(ex));
         }
     }
 
@@ -44,7 +46,7 @@ public class RelatedPostsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, GetFullExceptionDetail(ex));
+            return StatusCode(500, LogAndHideError(ex));
         }
     }
 
@@ -61,7 +63,7 @@ public class RelatedPostsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, GetFullExceptionDetail(ex));
+            return StatusCode(500, LogAndHideError(ex));
         }
     }
 
@@ -81,7 +83,7 @@ public class RelatedPostsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, GetFullExceptionDetail(ex));
+            return StatusCode(500, LogAndHideError(ex));
         }
     }
 
@@ -101,7 +103,7 @@ public class RelatedPostsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, GetFullExceptionDetail(ex));
+            return StatusCode(500, LogAndHideError(ex));
         }
     }
 
@@ -118,19 +120,13 @@ public class RelatedPostsController : ControllerBase
         }
         catch (Exception ex)
         {
-            return StatusCode(500, GetFullExceptionDetail(ex));
+            return StatusCode(500, LogAndHideError(ex));
         }
     }
-    private object GetFullExceptionDetail(Exception ex)
+    // Details stay in the log: stack traces and SQL errors must never reach (anonymous) callers.
+    private object LogAndHideError(Exception ex)
     {
-        return new
-        {
-            Message = ex.Message,
-            Type = ex.GetType().FullName,
-            Source = ex.Source,
-            StackTrace = ex.StackTrace,
-            Data = ex.Data,
-            InnerException = ex.InnerException != null ? GetFullExceptionDetail(ex.InnerException) : null
-        };
+        _logger.LogError(ex, "RelatedPosts request failed");
+        return new { message = "Při zpracování požadavku došlo k chybě." };
     }
 }

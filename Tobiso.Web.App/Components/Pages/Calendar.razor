@@ -479,7 +479,9 @@
     {
         _disposed = true;
         AuthState.AuthenticationStateChanged -= OnAuthStateChanged;
-        _loadGate.Dispose();
+        // _loadGate is intentionally not disposed: an in-flight async load may still call
+        // WaitAsync/Release after Dispose (ObjectDisposedException). SemaphoreSlim holds no
+        // unmanaged resources unless AvailableWaitHandle is used, so the GC reclaims it.
     }
 
     private async Task PrevMonth() { _month = _month.AddMonths(-1); await LoadMonth(); }

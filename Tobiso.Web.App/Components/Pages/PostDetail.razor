@@ -1190,7 +1190,9 @@ else
         if (_lightboxModule != null) { try { await _lightboxModule.DisposeAsync(); } catch { } }
         if (_mindMapModule != null) { try { await _mindMapModule.DisposeAsync(); } catch { } }
         _selfRef?.Dispose();
-        _loadGate.Dispose();
+        // _loadGate is intentionally not disposed: an in-flight async load may still call
+        // WaitAsync/Release after Dispose (ObjectDisposedException). SemaphoreSlim holds no
+        // unmanaged resources unless AvailableWaitHandle is used, so the GC reclaims it.
     }
 
     private void SelectVersion(PostVersionResponse v)

@@ -80,14 +80,16 @@
         // Render [grafN]...[/grafN] blocks to SVG FIRST and park them behind placeholders,
         // so none of the text rules below (fractions in "m/s", arrows, "..." lead, links…)
         // ever touch the graph source or its markup. Blocks inside ``` code stay literal.
-        // Flowchart ([vyvojN]) and Venn ([vennN]) blocks follow the same scheme.
+        // Flowchart ([vyvojN]), Venn ([vennN]) and ER ([erN]) blocks follow the same scheme.
         var graphs = new List<string>();
         var flowcharts = new List<string>();
         var vennDiagrams = new List<string>();
+        var erDiagrams = new List<string>();
         var (graphProtected, graphCodeRegions) = ProtectCodeRegions(content);
         graphProtected = GraphRenderer.ExtractBlocks(graphProtected, graphs);
         graphProtected = FlowchartRenderer.ExtractBlocks(graphProtected, flowcharts);
         graphProtected = VennRenderer.ExtractBlocks(graphProtected, vennDiagrams);
+        graphProtected = ErRenderer.ExtractBlocks(graphProtected, erDiagrams);
         content = RestoreCodeRegions(graphProtected, graphCodeRegions);
 
         // Convert Markdown-style mailto links to <a href="mailto:..."> before processing
@@ -297,6 +299,7 @@
         html = GraphRenderer.RestoreBlocks(html, graphs);
         html = FlowchartRenderer.RestoreBlocks(html, flowcharts);
         html = VennRenderer.RestoreBlocks(html, vennDiagrams);
+        html = ErRenderer.RestoreBlocks(html, erDiagrams);
         return html;
     }
 
