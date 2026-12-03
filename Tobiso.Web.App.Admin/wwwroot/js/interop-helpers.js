@@ -20,6 +20,12 @@ window.tobisoAuthPost = async function (url, body) {
     }
 };
 
+// Full page load to `url`, deferred a tick so the Blazor interop call that asked for it can
+// reply before the page (and its circuit) is torn down. See HardNavigation.cs.
+window.tobisoHardNavigate = function (url) {
+    setTimeout(() => location.assign(url), 0);
+};
+
 // Older versions kept the JWT (and before that the password) in localStorage - remove them.
 window.tobisoClearLegacyToken = function () {
     try {

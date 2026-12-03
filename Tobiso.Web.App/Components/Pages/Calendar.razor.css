@@ -290,6 +290,11 @@
 .calendar-duty-row { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: 14px; }
 .calendar-duty-when { color: var(--color-neutral-600); min-width: 90px; }
 .calendar-duty-note { color: var(--color-neutral-600); }
+.calendar-duty-swapped {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--color-accent-2-700);
+}
+.calendar-duty-swapped ::deep svg { width: 14px; height: 14px; margin-top: 0; color: inherit; }
 
 .calendar-duty-all { margin-left: auto; align-self: center; white-space: nowrap; }
 

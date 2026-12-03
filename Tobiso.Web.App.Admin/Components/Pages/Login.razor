@@ -89,7 +89,7 @@
 
             if (result.Status is >= 200 and < 300)
             {
-                Navigation.NavigateTo("/", forceLoad: true);
+                await JSRuntime.ReloadToAsync("/");
                 return;
             }
 

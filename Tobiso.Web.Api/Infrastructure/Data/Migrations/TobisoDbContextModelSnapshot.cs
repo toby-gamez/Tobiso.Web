@@ -1026,6 +1026,9 @@ namespace Tobiso.Web.Api.Infrastructure.Data.Migrations
                     b.Property<int?>("PairId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("Swapped")
+                        .HasColumnType("bit");
+
                     b.Property<DateOnly>("WeekStart")
                         .HasColumnType("date");
 

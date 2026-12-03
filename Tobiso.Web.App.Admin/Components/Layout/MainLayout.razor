@@ -60,7 +60,7 @@
             if (AuthPolicies.IsAdmin((await task).User)) return;
             _isAdmin = false;
             CredentialStore.Clear();
-            Navigation.NavigateTo("/login", forceLoad: true);
+            await JSRuntime.ReloadToAsync("/login");
         });
 
     public void Dispose() =>
