@@ -65,7 +65,8 @@ public class UserDataExportService(TobisoDbContext db) : IUserDataExportService
             {
                 ClassName = m.Class.Name, Status = m.Status.ToString(), m.RequestedAt, m.DecidedAt,
                 Groups = m.Groups.Select(g => g.Group.Name),
-                DutyRosterName = m.DutyPerson != null ? m.DutyPerson.Name : null
+                DutyRosterName = m.DutyPerson != null ? m.DutyPerson.Name : null,
+                m.TimetableGroups
             })
             .FirstOrDefaultAsync();
 

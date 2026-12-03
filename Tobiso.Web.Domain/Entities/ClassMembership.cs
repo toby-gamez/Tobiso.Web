@@ -26,6 +26,12 @@ public class ClassMembership
     public int? DutyPersonId { get; set; }
     public DutyPerson? DutyPerson { get; set; }
 
+    /// <summary>
+    /// The member's groups in the class's Bakaláři timetable ("1,D2"), picked by the student in the calendar.
+    /// Separate from <see cref="Groups"/>: Bakaláři split a class several ways (languages, PRA, ...).
+    /// </summary>
+    public string? TimetableGroups { get; set; }
+
     public ICollection<ClassMembershipGroup> Groups { get; set; } = [];
 }
 

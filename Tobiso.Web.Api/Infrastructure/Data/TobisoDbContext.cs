@@ -245,6 +245,7 @@ public class TobisoDbContext : DbContext
         modelBuilder.Entity<ClassMembership>(entity =>
         {
             entity.Property(e => e.RequestedAt).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(e => e.TimetableGroups).HasMaxLength(100);
             // One class per user.
             entity.HasIndex(e => e.UserId).IsUnique();
             entity.HasIndex(e => new { e.ClassId, e.Status });

@@ -15,13 +15,15 @@
 
 <PageTitle>Kalendář - Tobiso</PageTitle>
 
-<div class="calendar-page">
+<div class="calendar-page @(_timetableView ? "calendar-page-wide" : "")">
     <div class="calendar-header">
         <div>
             @if (_timetableView)
             {
                 <h1>Rozvrh</h1>
-                <p>@(_tt is { Days.Count: > 0 }
+                <p>@(_tt is { IsPermanent: true }
+                    ? "Stálý rozvrh třídy podle Bakalářů, bez suplování a změn."
+                    : _tt is { Days.Count: > 0 }
                     ? $"Týden {_tt.Days[0].Date:d. M.} – {_tt.Days[^1].Date:d. M. yyyy} podle Bakalářů, včetně suplování a změn."
                     : "Týdenní rozvrh třídy podle Bakalářů, včetně suplování a změn.")</p>
             }
@@ -845,7 +847,7 @@
             await ApplyGroups(code, data);
             _tt = data;
             // Tests and other events of the shown week, also when it reaches into another month.
-            if (data.Days.Count > 0 &&
+            if (!data.IsPermanent && data.Days.Count > 0 &&
                 (data.Days[0].Date < _month.AddMonths(-1) || data.Days[^1].Date >= _month.AddMonths(2)))
             {
                 _month = new DateTime(data.Days[0].Date.Year, data.Days[0].Date.Month, 1);
@@ -911,17 +913,22 @@
             .OrderBy(f => f.Label.Length)];
         _ttFamilyOf = _ttFamilies.SelectMany(f => f.Groups.Select(o => (o.Code, f))).ToDictionary(p => p.Code, p => p.f);
 
-        // Saved choice for this class first, then a guess from the student's group in Tobiso.
+        // Own class: the choice saved on the student's membership (it follows them to every device).
+        // Another class: the choice saved in this browser. Nothing saved: a guess from the student's group in Tobiso.
         var key = $"tobiso-tt-groups:{bakalariCode}";
         if (_ttGroupsKey == key) return;
         _ttGroupsKey = key;
-        string? saved = null;
-        try
+
+        var saved = IsOwnTimetable ? _myClass!.TimetableGroups : null;
+        if (saved == null)
         {
-            saved = await JS.InvokeAsync<string?>("localStorage.getItem", key);
-        }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException)
-        {
+            try
+            {
+                saved = await JS.InvokeAsync<string?>("localStorage.getItem", key);
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException)
+            {
+            }
         }
 
         if (saved != null)
@@ -931,9 +938,7 @@
         else
         {
             _ttMyGroups = [];
-            var mine = _myClass?.Status == ClassMembershipStatus.Approved
-                       && _ttClasses?.FirstOrDefault(c => c.Id == _ttClassId)?.Id == _myClass.ClassId
-                ? _myClass.Groups : [];
+            var mine = IsOwnTimetable && _myClass!.Status == ClassMembershipStatus.Approved ? _myClass.Groups : [];
             foreach (var g in mine)
             {
                 var match = _ttFamilies.SelectMany(f => f.Groups).FirstOrDefault(o => SameGroup(g.Name, o));
@@ -942,6 +947,8 @@
             }
         }
     }
+
+    private bool IsOwnTimetable => _viewer != null && _myClass != null && _myClass.ClassId == _ttClassId;
 
     // "1" ~ "Skupina 1" ~ "1. skupina"; "D2" ~ "2. skupina PRA".
     private static bool SameGroup(string tobisoName, GroupOption option)
@@ -958,9 +965,19 @@
         if (!wasPicked) _ttMyGroups.Add(code);
         _ttSelected = null;
         if (_ttGroupsKey == null) return;
+
+        var codes = _ttMyGroups.Order(StringComparer.Ordinal).ToList();
+        if (IsOwnTimetable)
+        {
+            // Saved to the student's class membership (PRA, language groups, ...), not just this browser.
+            if (await ClassService.SetMyTimetableGroupsAsync(_viewer!.UserId, codes))
+                _myClass = _myClass! with { TimetableGroups = string.Join(',', codes) };
+            return;
+        }
+
         try
         {
-            await JS.InvokeVoidAsync("localStorage.setItem", _ttGroupsKey, string.Join(',', _ttMyGroups));
+            await JS.InvokeVoidAsync("localStorage.setItem", _ttGroupsKey, string.Join(',', codes));
         }
         catch (JSException)
         {
@@ -1033,7 +1050,36 @@
     private static string HourLabel(TimetableLesson l) =>
         $"{(string.IsNullOrEmpty(l.HourCaption) ? "" : $"{l.HourCaption}. hod, ")}{l.Start:H:mm}–{l.End:H:mm}";
 
-    private RenderFragment LessonCard(TimetableLesson lesson, IReadOnlyList<TimetableLesson> instead) => __builder =>
+    // ---- Události v hodinách ----
+    // An event with a time (e.g. a test the admin picked from the timetable) goes into the lessons it overlaps;
+    // all-day ones stay in the day's header.
+
+    private static bool IsTimed(EventResponse e) => !e.IsAllDay && e.StartDate.TimeOfDay != TimeSpan.Zero;
+
+    private static bool Overlaps(EventResponse e, DateTime start, DateTime end)
+    {
+        var eEnd = e.EndDate is { } x && x > e.StartDate ? x : e.StartDate.AddMinutes(1);
+        return e.StartDate < end && eEnd > start;
+    }
+
+    private List<EventResponse> EventsDuring(DateTime start, DateTime end) =>
+        [.. _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && Overlaps(e, start, end)).OrderBy(e => e.StartDate)];
+
+    private static string EventTooltip(EventResponse e) =>
+        string.IsNullOrWhiteSpace(e.Description) ? e.Title : $"{e.Title} – {e.Description}";
+
+    private RenderFragment EventChips(IReadOnlyList<EventResponse> events) => __builder =>
+    {
+        foreach (var e in events)
+        {
+            <span class="tt-event" title="@EventTooltip(e)"
+                  style="background:color-mix(in srgb, @e.Color 20%, var(--color-bg)); color:color-mix(in srgb, @e.Color 70%, black)">
+                <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>
+            </span>
+        }
+    };
+
+    private RenderFragment LessonCard(TimetableLesson lesson, IReadOnlyList<TimetableLesson> instead, IReadOnlyList<EventResponse>? events = null) => __builder =>
     {
         var gone = IsGone(lesson);
         var group = GroupLabel(lesson);
@@ -1041,6 +1087,10 @@
                 title="@(lesson.ChangeInfo ?? lesson.SubjectName)" @onclick="() => SelectLesson(lesson)">
             <span class="tt-lesson-top">
                 <span class="tt-subj">@LessonTitle(lesson)</span>
+                @if (lesson.Cycle != null)
+                {
+                    <span class="tt-cycle" title="@lesson.CycleName">@lesson.Cycle</span>
+                }
                 @if (lesson.Change != TimetableChange.None)
                 {
                     <span class="tt-flag" aria-label="@ChangeLabel(lesson.Change)"><i data-lucide="@ChangeIcon(lesson.Change)"></i></span>
@@ -1060,6 +1110,10 @@
             {
                 <span class="tt-instead">místo <s>@LessonTitle(g)</s></span>
             }
+            @if (events is { Count: > 0 })
+            {
+                @EventChips(events)
+            }
         </button>
     };
 
@@ -1078,6 +1132,7 @@
             <div class="seg-control" role="group" aria-label="Týden">
                 <button type="button" class="seg-btn @(_ttWeek == TimetableWeek.Actual ? "active" : "")" @onclick="() => SetTimetableWeek(TimetableWeek.Actual)">Tento týden</button>
                 <button type="button" class="seg-btn @(_ttWeek == TimetableWeek.Next ? "active" : "")" @onclick="() => SetTimetableWeek(TimetableWeek.Next)">Příští týden</button>
+                <button type="button" class="seg-btn @(_ttWeek == TimetableWeek.Permanent ? "active" : "")" @onclick="() => SetTimetableWeek(TimetableWeek.Permanent)">Stálý</button>
             </div>
             @if (_ttLoading)
             {
@@ -1126,14 +1181,23 @@
             var changes = visible.Where(l => l.Change != TimetableChange.None).ToList();
 
             <div class="tt-scroll">
-                <div class="tt-grid" style="grid-template-columns: 52px repeat(@days.Count, minmax(96px, 1fr)); grid-template-rows: auto repeat(@slots.Count, minmax(62px, auto));">
+                @* Days are rows, lesson periods columns - the way Bakaláři show it. *@
+                <div class="tt-grid" style="grid-template-columns: 92px repeat(@Math.Max(slots.Count, 1), minmax(92px, 1fr)); grid-template-rows: auto repeat(@days.Count, minmax(72px, auto));">
                     @for (var di = 0; di < days.Count; di++)
                     {
                         var d = days[di];
-                        var dayEvents = EventsOn(d.Date).Where(e => e.Type != EventType.DayOff).ToList();
-                        <div class="tt-dayhead" style="grid-row:1; grid-column:@(di + 2)">
-                            <span class="tt-dayname @(d.Date == DateTime.Today ? "tt-today" : "")">
-                                <span>@Weekdays[((int)d.Date.DayOfWeek + 6) % 7]</span> <span class="tt-daydate">@d.Date.ToString("d. M.")</span>
+                        // The permanent timetable's dates are nominal: weekday only, no events.
+                        var dayEvents = _tt.IsPermanent ? [] : EventsOn(d.Date)
+                            .Where(e => e.Type != EventType.DayOff &&
+                                        !(IsTimed(e) && slots.Any(sl => Overlaps(e, d.Date + sl.Begin, d.Date + sl.End))))
+                            .ToList();
+                        <div class="tt-dayhead" style="grid-row:@(di + 2); grid-column:1">
+                            <span class="tt-dayname @(!_tt.IsPermanent && d.Date == DateTime.Today ? "tt-today" : "")">
+                                <span>@Weekdays[((int)d.Date.DayOfWeek + 6) % 7]</span>
+                                @if (!_tt.IsPermanent)
+                                {
+                                    <span class="tt-daydate">@d.Date.ToString("d. M.")</span>
+                                }
                             </span>
                             @foreach (var e in dayEvents.Take(2))
                             {
@@ -1149,9 +1213,9 @@
                     @for (var si = 0; si < slots.Count; si++)
                     {
                         var slot = slots[si];
-                        <div class="tt-slot" style="grid-row:@(si + 2); grid-column:1">
+                        <div class="tt-slot" style="grid-row:1; grid-column:@(si + 2)">
                             <span class="tt-slot-num">@slot.Caption</span>
-                            <span class="tt-slot-time">@($"{slot.Begin:h\\:mm}")</span>
+                            <span class="tt-slot-time">@($"{slot.Begin:h\\:mm}–{slot.End:h\\:mm}")</span>
                         </div>
                     }
 
@@ -1160,7 +1224,7 @@
                         var d = days[di];
                         if (d.DayOff)
                         {
-                            <div class="tt-dayoff" style="grid-row:2 / span @Math.Max(slots.Count, 1); grid-column:@(di + 2)">
+                            <div class="tt-dayoff" style="grid-row:@(di + 2); grid-column:2 / span @Math.Max(slots.Count, 1)">
                                 <i data-lucide="sun"></i> <span>@(d.DayOffName ?? "Volno")</span>
                             </div>
                             continue;
@@ -1171,21 +1235,26 @@
                             var inSlot = d.Lessons.Where(l => l.Start.TimeOfDay == slot.Begin && Visible(l)).ToList();
                             var active = inSlot.Where(l => !IsGone(l)).ToList();
                             var gone = inSlot.Where(IsGone).ToList();
-                            <div class="tt-cell @(inSlot.Count == 0 ? "tt-free" : "")" style="grid-row:@(si + 2); grid-column:@(di + 2)">
+                            var slotEvents = _tt.IsPermanent ? [] : EventsDuring(d.Date + slot.Begin, d.Date + slot.End);
+                            <div class="tt-cell @(inSlot.Count == 0 ? "tt-free" : "") @(slotEvents.Count > 0 ? "tt-has-event" : "")" style="grid-row:@(di + 2); grid-column:@(si + 2)">
                                 @if (active.Count > 0)
                                 {
                                     // What was cancelled here is shown on the lesson that took its place.
                                     for (var ai = 0; ai < active.Count; ai++)
                                     {
-                                        @LessonCard(active[ai], ai == active.Count - 1 ? gone : [])
+                                        @LessonCard(active[ai], ai == active.Count - 1 ? gone : [], ai == active.Count - 1 ? slotEvents : null)
                                     }
                                 }
-                                else
+                                else if (gone.Count > 0)
                                 {
-                                    foreach (var g in gone)
+                                    for (var gi = 0; gi < gone.Count; gi++)
                                     {
-                                        @LessonCard(g, [])
+                                        @LessonCard(gone[gi], [], gi == gone.Count - 1 ? slotEvents : null)
                                     }
+                                }
+                                else if (slotEvents.Count > 0)
+                                {
+                                    <div class="tt-free-events">@EventChips(slotEvents)</div>
                                 }
                             </div>
                         }
@@ -1193,11 +1262,21 @@
                 </div>
             </div>
 
+            @if (_tt.IsPermanent)
+            {
+                @if (_tt.Lessons.Any(l => l.Cycle != null))
+                {
+                    <p class="tt-note"><span class="tt-cycle">L</span> lichý týden · <span class="tt-cycle">S</span> sudý týden</p>
+                }
+            }
+            else
+            {
             <div class="tt-legend" aria-hidden="true">
                 <span><span class="tt-swatch tt-subst"></span> Suplování</span>
                 <span><span class="tt-swatch tt-added"></span> Přesun / výměna</span>
                 <span><span class="tt-swatch tt-gone"></span> Odpadá</span>
             </div>
+            }
 
             @if (_ttSelected is { } sel)
             {
@@ -1211,15 +1290,30 @@
                         <p class="tt-detail-change @ChangeClass(sel.Change)"><i data-lucide="@ChangeIcon(sel.Change)"></i> @(sel.ChangeInfo ?? ChangeLabel(sel.Change))</p>
                     }
                     <dl>
-                        <dt>Kdy</dt><dd>@DayLabel(sel.Start), @HourLabel(sel)</dd>
+                        <dt>Kdy</dt><dd>@(_tt.IsPermanent ? WeekdayName(sel.Start) : DayLabel(sel.Start)), @HourLabel(sel)@(sel.CycleName != null ? $", {sel.CycleName}" : "")</dd>
                         @if (sel.Teacher != null) { <dt>Vyučující</dt><dd>@sel.Teacher</dd> }
                         @if (sel.Room != null) { <dt>Učebna</dt><dd>@sel.Room</dd> }
                         @if (sel.Group != null) { <dt>Skupina</dt><dd>@(sel.GroupFullName ?? sel.Group)</dd> }
                         @if (sel.Theme != null) { <dt>Téma</dt><dd>@sel.Theme</dd> }
                     </dl>
+                    @if (!_tt.IsPermanent && EventsDuring(sel.Start, sel.End) is { Count: > 0 } selEvents)
+                    {
+                        <div class="calendar-upcoming tt-detail-events">
+                            @foreach (var e in selEvents)
+                            {
+                                @EventRow(e)
+                            }
+                        </div>
+                    }
                 </div>
             }
 
+            @if (_tt.IsPermanent)
+            {
+                <p class="tt-note">Zdroj: stálý rozvrh v Bakalářích. Suplování a změny najdeš v aktuálním týdnu.</p>
+            }
+            else
+            {
             <div>
                 <h2>Změny v rozvrhu</h2>
                 @if (changes.Count == 0)
@@ -1252,6 +1346,13 @@
                 }
                 <p class="tt-note">Zdroj: veřejný rozvrh v Bakalářích, obnovuje se každých 10 minut.</p>
             </div>
+            }
         }
     };
+
+    private static string WeekdayName(DateTime d)
+    {
+        var name = d.ToString("dddd", CzechCulture);
+        return char.ToUpper(name[0], CzechCulture) + name[1..];
+    }
 }

@@ -58,6 +58,17 @@ public class ClassesController(IClassService classService) : ControllerBase
             : NotFound();
     }
 
+    // PUT /api/classes/mine/timetable-groups  body: { groupCodes: ["1", "D2"] }
+    [HttpPut("mine/timetable-groups")]
+    public async Task<IActionResult> UpdateTimetableGroups([FromBody] UpdateTimetableGroupsRequest request)
+    {
+        var userId = GetStudentId();
+        if (userId == null) return Forbid();
+        return await classService.SetMyTimetableGroupsAsync(userId.Value, request.GroupCodes ?? [])
+            ? Ok(await classService.GetMyClassAsync(userId.Value))
+            : NotFound();
+    }
+
     // DELETE /api/classes/mine
     [HttpDelete("mine")]
     public async Task<IActionResult> Leave()

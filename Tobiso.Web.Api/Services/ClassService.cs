@@ -13,6 +13,8 @@ public interface IClassService
     Task<EventViewer> GetViewerAsync(int userId);
     Task<bool> RequestJoinAsync(int userId, int classId, IEnumerable<int>? groupIds);
     Task<bool> UpdateMyGroupsAsync(int userId, IEnumerable<int> groupIds);
+    /// <summary>Saves the student's Bakaláři timetable groups (e.g. "1", "D2"); false when they have no class.</summary>
+    Task<bool> SetMyTimetableGroupsAsync(int userId, IEnumerable<string> groupCodes);
     Task LeaveAsync(int userId);
 
     // Admin side
@@ -68,8 +70,24 @@ public class ClassService : IClassService
                 m.Class.Groups.OrderBy(g => g.Name).Select(g => new ClassGroupDto(g.Id, g.Name)).ToList(),
                 m.GroupChangePending,
                 m.Class.Groups.Where(g => g.Id == m.PendingGroupId).Select(g => new ClassGroupDto(g.Id, g.Name)).FirstOrDefault(),
-                m.Class.BakalariClass))
+                m.Class.BakalariClass,
+                m.TimetableGroups))
             .FirstOrDefaultAsync();
+    }
+
+    public const int MaxTimetableGroups = 8; // 8 codes of up to 10 chars fit the 100-char column
+
+    public async Task<bool> SetMyTimetableGroupsAsync(int userId, IEnumerable<string> groupCodes)
+    {
+        var codes = groupCodes.Select(c => c.Trim())
+            .Where(c => c.Length is > 0 and <= 10 && c.All(char.IsAsciiLetterOrDigit))
+            .Distinct().Take(MaxTimetableGroups).ToList();
+        // Empty string (not null) = "chose no group", so the calendar doesn't guess again.
+        var value = string.Join(',', codes);
+
+        await using var db = _dbFactory.CreateDbContext();
+        return await db.ClassMemberships.Where(m => m.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.TimetableGroups, value)) > 0;
     }
 
     // Only an approved membership grants class/group visibility; pending or rejected users see
@@ -105,6 +123,7 @@ public class ClassService : IClassService
             // A different class (or another try after a rejection) needs approval again.
             membership.ClassId = classId;
             membership.DutyPersonId = null; // a name from the old class's roster
+            membership.TimetableGroups = null; // groups of the old class's timetable
             membership.Status = ClassMembershipStatus.Pending;
             membership.RequestedAt = DateTime.UtcNow;
             membership.DecidedAt = null;
@@ -170,7 +189,8 @@ public class ClassService : IClassService
                 m.Status, m.RequestedAt, m.DecidedAt,
                 m.Groups.OrderBy(g => g.Group.Name).Select(g => new ClassGroupDto(g.GroupId, g.Group.Name)).ToList(),
                 m.GroupChangePending,
-                m.Class.Groups.Where(g => g.Id == m.PendingGroupId).Select(g => new ClassGroupDto(g.Id, g.Name)).FirstOrDefault()))
+                m.Class.Groups.Where(g => g.Id == m.PendingGroupId).Select(g => new ClassGroupDto(g.Id, g.Name)).FirstOrDefault(),
+                m.TimetableGroups))
             .ToListAsync();
     }
 

@@ -5,6 +5,8 @@
     max-width: 900px;
 }
 
+.calendar-page-wide { max-width: 1100px; }
+
 .calendar-header {
     display: flex;
     align-items: center;
@@ -423,23 +425,29 @@
 }
 
 .tt-dayhead {
+    position: sticky;
+    left: 0;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    justify-content: center;
     gap: 4px;
-    padding-bottom: 4px;
+    padding-right: 4px;
     min-width: 0;
+    background: var(--color-bg);
 }
 
 .tt-dayname {
     display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    padding: 4px 12px;
-    border-radius: 999px;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+    line-height: 1.15;
     font-family: var(--font-heading);
     font-weight: 700;
-    font-size: 16px;
+    font-size: 19px;
 }
 
 .tt-daydate {
@@ -477,8 +485,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
+    padding-bottom: 2px;
     line-height: 1.1;
+    border-bottom: 1.5px solid var(--color-divider);
 }
 
 .tt-slot-num {
@@ -592,7 +602,7 @@
 
 .tt-dayoff {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 8px;
@@ -715,3 +725,55 @@
     font-size: 12px;
     color: var(--color-neutral-600);
 }
+
+/* Odd/even week tag of the permanent timetable */
+.tt-cycle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--color-accent-200);
+    color: var(--color-accent-800);
+}
+
+.tt-lesson-top .tt-cycle { margin-left: auto; }
+
+/* Timed events placed into lesson periods */
+.tt-event {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    margin-top: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 0;
+}
+
+.tt-event-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tt-event .calendar-dot { flex-shrink: 0; }
+
+.tt-free-events {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+    padding: 6px;
+}
+
+.tt-cell.tt-has-event .tt-lesson { box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--color-accent-600) 55%, transparent); }
+
+.tt-detail-events { margin-top: var(--space-3); }

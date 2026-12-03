@@ -36,8 +36,12 @@ public record TimetableLesson(
     TimetableChange Change = TimetableChange.None,
     string? ChangeInfo = null,
     string? HourCaption = null,
-    string? GroupFullName = null)
+    string? GroupFullName = null,
+    string? Cycle = null)
 {
+    /// <summary>"lichý"/"sudý" for lessons of the permanent timetable that alternate by week; null otherwise.</summary>
+    public string? CycleName => Cycle switch { "L" => "lichý týden", "S" => "sudý týden", null => null, _ => Cycle };
+
     /// <summary>The group codes of the lesson ("1", "D2"); empty when the whole class attends.</summary>
     public IEnumerable<string> GroupCodes =>
         Group?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
@@ -50,7 +54,8 @@ public record TimetableHour(string Caption, TimeSpan Begin, TimeSpan End);
 public record TimetableDay(DateTime Date, bool DayOff, string? DayOffName, List<TimetableLesson> Lessons);
 
 /// <summary>A whole week of a class's timetable, as Bakaláři show it.</summary>
-public record TimetableWeekData(string ClassCode, List<TimetableHour> Hours, List<TimetableDay> Days)
+/// <param name="IsPermanent">The permanent (stálý) timetable: days carry only the weekday, dates are nominal.</param>
+public record TimetableWeekData(string ClassCode, List<TimetableHour> Hours, List<TimetableDay> Days, bool IsPermanent = false)
 {
     public IEnumerable<TimetableLesson> Lessons => Days.SelectMany(d => d.Lessons);
 }
@@ -58,7 +63,7 @@ public record TimetableWeekData(string ClassCode, List<TimetableHour> Hours, Lis
 /// <summary>A class as Bakaláři list it: the URL code (e.g. "3B") and its display name (e.g. "1.D").</summary>
 public record BakalariClassOption(string Code, string Name);
 
-public enum TimetableWeek { Actual, Next }
+public enum TimetableWeek { Actual, Next, Permanent }
 
 public interface ITimetableService
 {
@@ -176,7 +181,7 @@ public class TimetableService : ITimetableService
             // The object is followed by more script, so read exactly one JSON value from where it starts.
             var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(html[(m.Index + m.Length)..]));
             using var doc = JsonDocument.ParseValue(ref reader);
-            return Parse(classCode, doc.RootElement, ReferenceMonday(week));
+            return Parse(classCode, doc.RootElement, ReferenceMonday(week), week == TimetableWeek.Permanent);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -193,7 +198,9 @@ public class TimetableService : ITimetableService
         return week == TimetableWeek.Next ? monday.AddDays(7) : monday;
     }
 
-    private static TimetableWeekData Parse(string classCode, JsonElement root, DateTime monday)
+    private static readonly string[] DayAbbrevs = ["po", "út", "st", "čt", "pá", "so", "ne"];
+
+    private static TimetableWeekData Parse(string classCode, JsonElement root, DateTime monday, bool permanent)
     {
         var hours = new List<TimetableHour>();
         if (root.TryGetProperty("Hours", out var hoursEl) && hoursEl.ValueKind == JsonValueKind.Array)
@@ -208,9 +215,15 @@ public class TimetableService : ITimetableService
         var days = new List<TimetableDay>();
         foreach (var day in root.GetProperty("Days").EnumerateArray())
         {
+            // The permanent timetable has no dates, only "po", "út", ...: put it on the current week.
+            DateTime date;
             var dm = DayMonthRegex.Match(day.GetProperty("Date").GetString() ?? "");
-            if (!dm.Success) continue;
-            var date = NearestDate(int.Parse(dm.Groups[1].Value), int.Parse(dm.Groups[2].Value), monday);
+            if (dm.Success)
+                date = NearestDate(int.Parse(dm.Groups[1].Value), int.Parse(dm.Groups[2].Value), monday);
+            else if (Array.IndexOf(DayAbbrevs, Str(day, "DayAbbrev")?.ToLowerInvariant()) is var idx and >= 0)
+                date = monday.AddDays(idx);
+            else
+                continue;
 
             if (day.GetProperty("DayOff").GetBoolean())
             {
@@ -244,12 +257,12 @@ public class TimetableService : ITimetableService
 
             days.Add(new TimetableDay(date, false, null,
                 lessons.OrderBy(l => l.Start).ThenBy(l => l.Change is TimetableChange.Removed or TimetableChange.Cancelled ? 1 : 0)
-                    .ThenBy(l => l.Group).ToList()));
+                    .ThenBy(l => l.Group).ThenBy(l => l.Cycle).ToList()));
         }
 
         days = days.OrderBy(d => d.Date).ToList();
         InferMovedGroups(days);
-        return new TimetableWeekData(classCode, hours, days);
+        return new TimetableWeekData(classCode, hours, days, permanent);
     }
 
     // A lesson moved away carries no group, so a "Přesun na ..." of group 2 would show to group 1 as well.
@@ -298,7 +311,14 @@ public class TimetableService : ITimetableService
             Str(atom, "TeacherFullname") ?? Str(atom, "Teacher"), Str(atom, "Room"),
             Str(atom, "GroupsNames"), Str(atom, "Theme"),
             change, change == TimetableChange.None ? null : CollapseSpaces(changeInfo ?? absentInfo ?? ""), caption,
-            Str(atom, "GroupsFullNames"));
+            Str(atom, "GroupsFullNames"), Cycle(atom));
+    }
+
+    private static string? Cycle(JsonElement atom)
+    {
+        if (!atom.TryGetProperty("CycleAbbreviations", out var c) || c.ValueKind != JsonValueKind.Array) return null;
+        var parts = c.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()).OfType<string>().ToList();
+        return parts.Count == 0 ? null : string.Join(",", parts);
     }
 
     private static TimetableChange ChangeKind(JsonElement atom, string? changeInfo, string? absentInfo)

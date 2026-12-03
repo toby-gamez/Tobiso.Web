@@ -250,6 +250,10 @@
                                                 <td>
                                                     <div class="cls-name">@m.DisplayName</div>
                                                     <div class="cls-email">@m.Email</div>
+                                                    @if (!string.IsNullOrEmpty(m.TimetableGroups))
+                                                    {
+                                                        <div class="cls-email" title="Skupiny, které si žák vybral v rozvrhu">Rozvrh: sk. @m.TimetableGroups.Replace(",", ", ")</div>
+                                                    }
                                                 </td>
                                                 <td>
                                                     <span class="badge @StatusBadge(m.Status)">@StatusLabel(m.Status)</span>
