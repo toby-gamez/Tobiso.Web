@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Authorization
 @inject IClassService ClassService
 @inject IGradeService GradeService
+@inject ITimetableService TimetableService
 @inject IJSRuntime JSRuntime
 
 <PageTitle>Třídy – Admin</PageTitle>
@@ -136,6 +137,7 @@
                         <option value="@g.Id">@g.Name</option>
                     }
                 </select>
+                @BakalariPicker(newClassBakalari, v => newClassBakalari = v)
                 <button class="btn btn-primary btn-sm" disabled="@(busy || string.IsNullOrWhiteSpace(newClassName))" @onclick="CreateClass">
                     <i data-lucide="plus"></i> Přidat třídu
                 </button>
@@ -163,6 +165,7 @@
                                         <option value="@g.Id">@g.Name</option>
                                     }
                                 </select>
+                                @BakalariPicker(editClassBakalari, v => editClassBakalari = v)
                                 <button class="btn btn-primary btn-sm" disabled="@busy" @onclick="() => SaveClass(c)">Uložit</button>
                                 <button class="btn btn-ghost btn-sm" @onclick="() => editingClassId = null">Zrušit</button>
                             </div>
@@ -174,6 +177,12 @@
                                 @if (c.GradeName != null)
                                 {
                                     <span class="badge badge-info">@c.GradeName</span>
+                                }
+                                @if (c.BakalariClass != null)
+                                {
+                                    <span class="badge badge-success" title="Kód třídy v Bakalářích: @c.BakalariClass">
+                                        Rozvrh @(BakalariName(c.BakalariClass) ?? c.BakalariClass)
+                                    </span>
                                 }
                                 <span class="cls-card-meta">@c.ApprovedCount členů@(c.PendingCount > 0 ? $", {c.PendingCount} čeká" : "")</span>
                             </div>
@@ -305,6 +314,11 @@
     private int? editingClassId;
     private string editClassName = "";
     private int editClassGradeId;
+    private string newClassBakalari = "";
+    private string editClassBakalari = "";
+    // Classes offered by the public Bakaláři timetable; null until loaded or when Bakaláři are down.
+    private List<BakalariClassOption>? bakalariClasses;
+    private string? bakalariError;
     private int? expandedClassId;
     private readonly Dictionary<int, string?> newGroupNames = [];
 
@@ -312,6 +326,14 @@
     {
         grades = await GradeService.GetAll();
         await Reload();
+        try
+        {
+            bakalariClasses = await TimetableService.GetClassesAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            bakalariError = ex.Message;
+        }
         isLoading = false;
     }
 
@@ -377,12 +399,15 @@
     {
         var name = newClassName;
         var gradeId = newClassGradeId == 0 ? (int?)null : newClassGradeId;
-        await Run(async () => await ClassService.CreateClassAsync(new SaveClassRequest(name, gradeId)) != null,
+        // Left empty: link the Bakaláři class of the same name automatically.
+        var bakalari = newClassBakalari.Length > 0 ? newClassBakalari : MatchBakalari(name);
+        await Run(async () => await ClassService.CreateClassAsync(new SaveClassRequest(name, gradeId, bakalari)) != null,
             $"Třída {name.Trim()} vytvořena.", "Třídu se nepodařilo vytvořit (prázdný nebo už použitý název?).");
         if (!messageIsError)
         {
             newClassName = "";
             newClassGradeId = 0;
+            newClassBakalari = "";
         }
     }
 
@@ -391,12 +416,46 @@
         editingClassId = c.Id;
         editClassName = c.Name;
         editClassGradeId = c.GradeId ?? 0;
+        // Unlinked class: preselect the Bakaláři class of the same name ("8.B" ~ "8. B"), if there is one.
+        editClassBakalari = c.BakalariClass ?? MatchBakalari(c.Name) ?? "";
     }
+
+    private static string NormalizeClassName(string name) =>
+        new string(name.Where(ch => !char.IsWhiteSpace(ch)).ToArray()).ToUpperInvariant();
+
+    private string? MatchBakalari(string name) =>
+        bakalariClasses?.FirstOrDefault(b => NormalizeClassName(b.Name) == NormalizeClassName(name))?.Code;
+
+    private string? BakalariName(string code) => bakalariClasses?.FirstOrDefault(b => b.Code == code)?.Name;
+
+    // A select of the Bakaláři classes, or a plain code input when the list couldn't be loaded.
+    private RenderFragment BakalariPicker(string value, Action<string> set) =>
+        @<span class="cls-bakalari" title="@(bakalariError ?? "Třída v rozvrhu Bakalářů")">
+            @if (bakalariClasses is { Count: > 0 })
+            {
+                <select class="select" value="@value" @onchange="e => set(e.Value?.ToString() ?? string.Empty)">
+                    <option value="">Bez rozvrhu</option>
+                    @if (value.Length > 0 && bakalariClasses.All(b => b.Code != value))
+                    {
+                        <option value="@value">@value (neznámý kód)</option>
+                    }
+                    @foreach (var b in bakalariClasses)
+                    {
+                        <option value="@b.Code">Rozvrh @b.Name</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <input class="input" placeholder="Kód v Bakalářích, např. 3B" maxlength="@Tobiso.Web.Api.Services.TimetableService.MaxClassCodeLength"
+                       value="@value" @onchange="e => set(e.Value?.ToString() ?? string.Empty)" />
+            }
+        </span>;
 
     private async Task SaveClass(SchoolClassDto c)
     {
         var gradeId = editClassGradeId == 0 ? (int?)null : editClassGradeId;
-        await Run(() => ClassService.UpdateClassAsync(c.Id, new SaveClassRequest(editClassName, gradeId)),
+        await Run(() => ClassService.UpdateClassAsync(c.Id, new SaveClassRequest(editClassName, gradeId, editClassBakalari)),
             "Třída uložena.", "Třídu se nepodařilo uložit (prázdný nebo už použitý název?).");
         if (!messageIsError) editingClassId = null;
     }

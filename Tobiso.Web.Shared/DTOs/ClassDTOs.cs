@@ -5,11 +5,12 @@ namespace Tobiso.Web.Shared.DTOs;
 public record ClassGroupDto(int Id, string Name);
 
 public record SchoolClassDto(int Id, string Name, int? GradeId, string? GradeName, List<ClassGroupDto> Groups,
-    int ApprovedCount = 0, int PendingCount = 0);
+    int ApprovedCount = 0, int PendingCount = 0, string? BakalariClass = null);
 
 /// <summary>The signed-in student's class membership (null when they haven't asked to join one).</summary>
 public record MyClassDto(int ClassId, string ClassName, ClassMembershipStatus Status, List<ClassGroupDto> Groups,
-    List<ClassGroupDto> AvailableGroups, bool GroupChangePending = false, ClassGroupDto? PendingGroup = null);
+    List<ClassGroupDto> AvailableGroups, bool GroupChangePending = false, ClassGroupDto? PendingGroup = null,
+    string? BakalariClass = null);
 
 public record JoinClassRequest(int ClassId, List<int>? GroupIds);
 
@@ -19,7 +20,8 @@ public record ClassMemberDto(int MembershipId, int UserId, string DisplayName, s
     string ClassName, ClassMembershipStatus Status, DateTime RequestedAt, DateTime? DecidedAt, List<ClassGroupDto> Groups,
     bool GroupChangePending = false, ClassGroupDto? PendingGroup = null);
 
-public record SaveClassRequest(string Name, int? GradeId);
+/// <param name="BakalariClass">Code of the class in the public Bakaláři timetable; null or empty unlinks it.</param>
+public record SaveClassRequest(string Name, int? GradeId, string? BakalariClass = null);
 
 public record SaveClassGroupRequest(string Name);
 

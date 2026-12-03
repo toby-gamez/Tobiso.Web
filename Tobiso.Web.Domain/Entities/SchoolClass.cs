@@ -7,6 +7,8 @@ public class SchoolClass
     public string Name { get; set; } = "";
     public int? GradeId { get; set; }
     public Grade? Grade { get; set; }
+    /// <summary>The class's code in the school's public Bakaláři timetable (e.g. "3B"); null when not linked.</summary>
+    public string? BakalariClass { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<ClassGroup> Groups { get; set; } = [];

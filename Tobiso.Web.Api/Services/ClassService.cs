@@ -52,7 +52,8 @@ public class ClassService : IClassService
                 c.Id, c.Name, c.GradeId, c.Grade != null ? c.Grade.Name : null,
                 c.Groups.OrderBy(g => g.Name).Select(g => new ClassGroupDto(g.Id, g.Name)).ToList(),
                 c.Memberships.Count(m => m.Status == ClassMembershipStatus.Approved),
-                c.Memberships.Count(m => m.Status == ClassMembershipStatus.Pending || m.GroupChangePending)))
+                c.Memberships.Count(m => m.Status == ClassMembershipStatus.Pending || m.GroupChangePending),
+                c.BakalariClass))
             .ToListAsync();
     }
 
@@ -66,7 +67,8 @@ public class ClassService : IClassService
                 m.Groups.OrderBy(g => g.Group.Name).Select(g => new ClassGroupDto(g.GroupId, g.Group.Name)).ToList(),
                 m.Class.Groups.OrderBy(g => g.Name).Select(g => new ClassGroupDto(g.Id, g.Name)).ToList(),
                 m.GroupChangePending,
-                m.Class.Groups.Where(g => g.Id == m.PendingGroupId).Select(g => new ClassGroupDto(g.Id, g.Name)).FirstOrDefault()))
+                m.Class.Groups.Where(g => g.Id == m.PendingGroupId).Select(g => new ClassGroupDto(g.Id, g.Name)).FirstOrDefault(),
+                m.Class.BakalariClass))
             .FirstOrDefaultAsync();
     }
 
@@ -253,10 +255,15 @@ public class ClassService : IClassService
         await using var db = _dbFactory.CreateDbContext();
         if (await db.SchoolClasses.AnyAsync(c => c.Name == name)) return null;
 
-        var schoolClass = new SchoolClass { Name = name, GradeId = await ValidGradeIdAsync(db, request.GradeId) };
+        var schoolClass = new SchoolClass
+        {
+            Name = name,
+            GradeId = await ValidGradeIdAsync(db, request.GradeId),
+            BakalariClass = TimetableService.CleanClassCode(request.BakalariClass)
+        };
         db.SchoolClasses.Add(schoolClass);
         await db.SaveChangesAsync();
-        return new SchoolClassDto(schoolClass.Id, schoolClass.Name, schoolClass.GradeId, null, []);
+        return new SchoolClassDto(schoolClass.Id, schoolClass.Name, schoolClass.GradeId, null, [], BakalariClass: schoolClass.BakalariClass);
     }
 
     public async Task<bool> UpdateClassAsync(int classId, SaveClassRequest request)
@@ -271,6 +278,7 @@ public class ClassService : IClassService
 
         schoolClass.Name = name;
         schoolClass.GradeId = await ValidGradeIdAsync(db, request.GradeId);
+        schoolClass.BakalariClass = TimetableService.CleanClassCode(request.BakalariClass);
         await db.SaveChangesAsync();
         return true;
     }

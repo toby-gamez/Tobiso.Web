@@ -35,6 +35,9 @@ public interface IDutyService
     Task<List<DutyWeekDto>> GetScheduleAsync(int classId);
     Task<bool> GenerateAsync(int classId, GenerateDutyScheduleRequest request);
     Task<bool> SetWeekPairAsync(int weekId, int pairId);
+    /// <summary>Swaps the week's pair (and penalty) with the previous (direction &lt; 0) or next week; both are marked as swapped.
+    /// False when there is no such week or either of them is without duty.</summary>
+    Task<bool> SwapWeekAsync(int weekId, int direction);
     /// <summary>The week's pair serves the next week as well; everything after moves one week later.</summary>
     Task<bool> AddPenaltyAsync(int weekId);
     /// <summary>No duty this week; the pair that was due, and everything after, moves one week later.</summary>
@@ -298,6 +301,30 @@ public class DutyService : IDutyService
 
         week.PairId = pairId;
         week.Kind = DutyWeekKind.Regular;
+        week.Swapped = false;
+        await db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> SwapWeekAsync(int weekId, int direction)
+    {
+        if (direction == 0) return false;
+
+        await using var db = _dbFactory.CreateDbContext();
+        var week = await db.DutyWeeks.FindAsync(weekId);
+        if (week == null || week.Kind == DutyWeekKind.Off) return false;
+
+        var other = direction < 0
+            ? await db.DutyWeeks.Where(w => w.ClassId == week.ClassId && w.WeekStart < week.WeekStart)
+                .OrderByDescending(w => w.WeekStart).FirstOrDefaultAsync()
+            : await db.DutyWeeks.Where(w => w.ClassId == week.ClassId && w.WeekStart > week.WeekStart)
+                .OrderBy(w => w.WeekStart).FirstOrDefaultAsync();
+        // A free week stays where it is (holidays), so there is nothing to swap with.
+        if (other == null || other.Kind == DutyWeekKind.Off) return false;
+
+        (week.PairId, other.PairId) = (other.PairId, week.PairId);
+        (week.Kind, other.Kind) = (other.Kind, week.Kind);
+        week.Swapped = other.Swapped = true;
         await db.SaveChangesAsync();
         return true;
     }
@@ -379,7 +406,8 @@ public class DutyService : IDutyService
     private static DutyWeekDto ToDto(DutyWeek w) => new(
         w.Id, w.WeekStart, w.Kind.ToString(),
         w.Pair == null ? null
-            : new DutyPairDto(w.Pair.Id, w.Pair.Position, w.Pair.PersonAId, w.Pair.PersonA.Name, w.Pair.PersonBId, w.Pair.PersonB.Name));
+            : new DutyPairDto(w.Pair.Id, w.Pair.Position, w.Pair.PersonAId, w.Pair.PersonA.Name, w.Pair.PersonBId, w.Pair.PersonB.Name),
+        w.Swapped);
 
     private static Task<List<DutyPersonDto>> GetPeopleAsync(TobisoDbContext db, int classId) =>
         db.DutyPeople.AsNoTracking()

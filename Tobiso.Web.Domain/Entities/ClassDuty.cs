@@ -40,4 +40,6 @@ public class DutyWeek
     public int? PairId { get; set; }
     public DutyPair? Pair { get; set; }
     public DutyWeekKind Kind { get; set; } = DutyWeekKind.Regular;
+    /// <summary>The pair was swapped with a neighbouring week by the admin, so it differs from the original rotation.</summary>
+    public bool Swapped { get; set; }
 }

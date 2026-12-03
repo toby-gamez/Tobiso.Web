@@ -175,12 +175,24 @@
                                             {
                                                 <span class="badge badge-danger">Trest</span>
                                             }
+                                            @if (w.Swapped)
+                                            {
+                                                <span class="badge badge-info">Prohozeno</span>
+                                            }
                                         }
                                     </td>
                                     <td>
                                         <div class="row-actions">
                                             @if (w.Kind != "Off")
                                             {
+                                                <button class="btn btn-ghost btn-sm" aria-label="Prohodit s týdnem výš" title="Prohodit s týdnem výš"
+                                                        disabled="@(busy || !CanSwap(w, -1))" @onclick="() => SwapWeek(w, -1)">
+                                                    <i data-lucide="arrow-up"></i>
+                                                </button>
+                                                <button class="btn btn-ghost btn-sm" aria-label="Prohodit s týdnem níž" title="Prohodit s týdnem níž"
+                                                        disabled="@(busy || !CanSwap(w, 1))" @onclick="() => SwapWeek(w, 1)">
+                                                    <i data-lucide="arrow-down"></i>
+                                                </button>
                                                 <button class="btn btn-secondary btn-sm" disabled="@busy" @onclick="() => AddPenalty(w)">
                                                     <i data-lucide="gavel"></i> Trest +1 týden
                                                 </button>
@@ -368,6 +380,16 @@
         int.TryParse(value, out var pairId)
             ? Run(() => Duties.SetWeekPairAsync(w.Id, pairId), "Dvojice změněna.", "Týden nebo dvojice nebyly nalezeny.")
             : Task.CompletedTask;
+
+    // The neighbouring week in the schedule must exist and have duty (free weeks stay put).
+    private bool CanSwap(DutyWeekDto w, int direction)
+    {
+        var i = schedule.IndexOf(w) + direction;
+        return i >= 0 && i < schedule.Count && schedule[i].Kind != "Off";
+    }
+
+    private Task SwapWeek(DutyWeekDto w, int direction) =>
+        Run(() => Duties.SwapWeekAsync(w.Id, direction), "Týdny prohozeny.", "Týden nejde prohodit (chybí soused nebo je bez služby).");
 
     private Task AddPenalty(DutyWeekDto w) =>
         Run(() => Duties.AddPenaltyAsync(w.Id), "Trest přidán, další týdny se posunuly.", "Týden nebyl nalezen.");

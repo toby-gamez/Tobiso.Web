@@ -7,8 +7,9 @@ public record DutyPairDto(int Id, int Position, int PersonAId, string PersonANam
     public string Label => $"{PersonAName} a {PersonBName}";
 }
 
-/// <summary>One week of the schedule. <see cref="Kind"/> is Regular, Penalty or Off; Off has no pair.</summary>
-public record DutyWeekDto(int Id, DateOnly WeekStart, string Kind, DutyPairDto? Pair);
+/// <summary>One week of the schedule. <see cref="Kind"/> is Regular, Penalty or Off; Off has no pair.
+/// <see cref="Swapped"/> is set when the admin swapped the week's pair with a neighbouring week.</summary>
+public record DutyWeekDto(int Id, DateOnly WeekStart, string Kind, DutyPairDto? Pair, bool Swapped = false);
 
 /// <summary>The current and the next duty week of a class, for the calendar banner.</summary>
 public record DutyOverviewDto(DutyWeekDto? ThisWeek, DutyWeekDto? NextWeek);

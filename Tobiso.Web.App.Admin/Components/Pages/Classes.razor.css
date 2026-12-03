@@ -155,3 +155,12 @@
     margin-right: var(--space-3);
     white-space: nowrap;
 }
+
+.cls-bakalari {
+    display: contents;
+}
+
+.cls-bakalari .input,
+.cls-bakalari .select {
+    max-width: 200px;
+}

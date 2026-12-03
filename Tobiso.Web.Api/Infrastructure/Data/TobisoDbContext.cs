@@ -219,6 +219,7 @@ public class TobisoDbContext : DbContext
         modelBuilder.Entity<SchoolClass>(entity =>
         {
             entity.Property(e => e.Name).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.BakalariClass).HasMaxLength(20);
             entity.Property(e => e.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(e => e.Name).IsUnique();
 
