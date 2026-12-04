@@ -532,10 +532,10 @@
     border: 1.5px solid transparent;
     border-radius: var(--radius-md);
     cursor: pointer;
-    transition: transform 120ms ease, background 120ms ease;
+    transition: background 150ms ease;
 }
 
-.tt-lesson:hover { transform: translateY(-1px); background: var(--color-neutral-200); }
+.tt-lesson:hover { background: var(--color-neutral-200); }
 
 .tt-lesson.tt-selected { border-color: var(--color-text); }
 
@@ -599,6 +599,12 @@
 }
 
 .tt-lesson.tt-gone .tt-flag { background: var(--color-accent-200); color: var(--color-accent-800); }
+
+/* Hover for changed lessons: a step deeper in their own hue */
+.tt-lesson.tt-subst:hover { background: color-mix(in srgb, var(--color-ice-bg) 82%, var(--color-ice-fg)); }
+.tt-lesson.tt-added:hover,
+.tt-lesson.tt-changed:hover { background: var(--color-accent-2-300); }
+.tt-lesson.tt-gone:hover { background: var(--color-accent-100); }
 
 .tt-dayoff {
     display: flex;
@@ -694,6 +700,7 @@
     border: 0;
     border-radius: var(--radius-md);
     cursor: pointer;
+    transition: background 150ms ease;
 }
 
 .tt-change-row:hover { background: var(--color-neutral-200); }
