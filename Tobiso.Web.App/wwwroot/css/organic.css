@@ -1982,3 +1982,86 @@ html .katex .mathnormal,
 html .katex .mathit {
     font-style: normal;
 }
+
+/* ---- Event hover pill (js/event-tip.js) ---------------------------------------------
+   Replaces the native title tooltip on calendar/timetable events. The source markup sits
+   hidden inside the event (.ev-tip-src); the script copies it into a fixed pill on <body>. */
+.ev-tip-src { display: none !important; }
+
+.ev-tip {
+    position: fixed;
+    z-index: 1000;
+    top: 0;
+    left: 0;
+    max-width: min(380px, calc(100vw - 16px));
+    padding: 8px 16px 8px 12px;
+    border-radius: 22px;
+    border: 1.5px solid color-mix(in srgb, var(--ev-color) 45%, var(--color-divider));
+    background: var(--color-bg);
+    color: var(--color-text);
+    box-shadow: var(--shadow-md);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(4px) scale(.98);
+    transition: opacity .12s ease, transform .12s ease;
+}
+
+.ev-tip.ev-tip-below { transform: translateY(-4px) scale(.98); }
+.ev-tip.ev-tip-visible { opacity: 1; transform: none; }
+
+.ev-tip-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.ev-tip-dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ev-color);
+}
+
+.ev-tip-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin-top: 5px;
+    padding-left: 17px;
+}
+
+.ev-tip-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--color-neutral-200);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ev-tip-chip svg { width: 12px; height: 12px; stroke-width: 2.75; }
+
+.ev-tip-type {
+    background: color-mix(in srgb, var(--ev-color) 20%, var(--color-bg));
+    color: color-mix(in srgb, var(--ev-color) 70%, var(--color-text));
+}
+
+.ev-tip-desc {
+    margin-top: 5px;
+    padding-left: 17px;
+    color: var(--color-neutral-700);
+    white-space: pre-line;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ev-tip { transition: none; }
+}

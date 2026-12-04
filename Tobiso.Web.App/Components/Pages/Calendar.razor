@@ -271,12 +271,12 @@
                     <span class="calendar-events">
                         @foreach (var e in dayEvents.Take(2))
                         {
-                            <span class="calendar-event @(e.Type == EventType.DayOff ? "calendar-event-dayoff" : "")" style="color:color-mix(in srgb, @e.Color 65%, black)" title="@e.Title">
+                            <span class="calendar-event @(e.Type == EventType.DayOff ? "calendar-event-dayoff" : "")" style="color:color-mix(in srgb, @e.Color 65%, black)" data-ev-tip="@e.Color">
                                 @if (e.Type != EventType.DayOff)
                                 {
                                     <span class="calendar-dot" style="background:@e.Color"></span>
                                 }
-                                <span class="calendar-event-title">@e.Title</span>
+                                <span class="calendar-event-title">@e.Title</span>@EventTip(e)
                             </span>
                         }
                         @if (dayEvents.Count > 2)
@@ -1108,16 +1108,56 @@
         }
     };
 
-    private static string EventTooltip(EventResponse e) =>
-        string.IsNullOrWhiteSpace(e.Description) ? e.Title : $"{e.Title} – {e.Description}";
+    // "Celý den", "8:00–9:35", "8:00 – 14:00 (do 6. 12.)", "4. 12. – 6. 12."
+    private static string EventTime(EventResponse e)
+    {
+        if (e.IsAllDay)
+            return IsMultiDay(e) ? $"{e.StartDate:d. M.} – {e.EndDate!.Value:d. M.}" : "Celý den";
+        if (e.EndDate is not { } end) return e.StartDate.ToString("H:mm");
+        return IsMultiDay(e)
+            ? $"{e.StartDate:d. M. H:mm} – {end:d. M. H:mm}"
+            : $"{e.StartDate:H:mm}–{end:H:mm}";
+    }
+
+    // Hidden content of the hover pill (js/event-tip.js copies it into a floating pill).
+    private RenderFragment EventTip(EventResponse e) => __builder =>
+    {
+        <span class="ev-tip-src" hidden>
+            <span class="ev-tip-head"><span class="ev-tip-dot"></span>@e.Title</span>
+            <span class="ev-tip-meta">
+                <span class="ev-tip-chip ev-tip-type">@TypeLabel(e.Type)</span>
+                <span class="ev-tip-chip"><i data-lucide="clock"></i> @EventTime(e)</span>
+                @if (!string.IsNullOrWhiteSpace(e.Location))
+                {
+                    <span class="ev-tip-chip"><i data-lucide="map-pin"></i> @e.Location</span>
+                }
+                @if (e.Scope != EventScope.Global)
+                {
+                    <span class="ev-tip-chip"><i data-lucide="users"></i> @ScopeLabel(e)</span>
+                }
+                @if (e.IsInBakalari)
+                {
+                    <span class="ev-tip-chip"><i data-lucide="school"></i> V Bakalářích</span>
+                }
+                @if (e.CreatedByUserId != null)
+                {
+                    <span class="ev-tip-chip"><i data-lucide="user"></i> Přidal/a @(IsMine(e) ? "ty" : e.CreatedByName)</span>
+                }
+            </span>
+            @if (!string.IsNullOrWhiteSpace(e.Description))
+            {
+                <span class="ev-tip-desc">@e.Description</span>
+            }
+        </span>
+    };
 
     private RenderFragment EventChips(IReadOnlyList<EventResponse> events) => __builder =>
     {
         foreach (var e in events)
         {
-            <span class="tt-event" title="@EventTooltip(e)"
+            <span class="tt-event" data-ev-tip="@e.Color" aria-label="@e.Title"
                   style="background:color-mix(in srgb, @e.Color 20%, var(--color-bg)); color:color-mix(in srgb, @e.Color 70%, black)">
-                <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>
+                <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>@EventTip(e)
             </span>
         }
     };
@@ -1127,12 +1167,12 @@
         var gone = IsGone(lesson);
         var group = GroupLabel(lesson);
         <button type="button" class="tt-lesson @ChangeClass(lesson.Change) @(_ttSelected == lesson ? "tt-selected" : "")"
-                title="@(lesson.ChangeInfo ?? lesson.SubjectName)" @onclick="() => SelectLesson(lesson)">
+                data-ev-tip="" @onclick="() => SelectLesson(lesson)">
             <span class="tt-lesson-top">
                 <span class="tt-subj">@LessonTitle(lesson)</span>
                 @if (lesson.Cycle != null)
                 {
-                    <span class="tt-cycle" title="@lesson.CycleName">@lesson.Cycle</span>
+                    <span class="tt-cycle">@lesson.Cycle</span>
                 }
                 @if (lesson.Change != TimetableChange.None)
                 {
@@ -1158,7 +1198,47 @@
                 @EventChips(events)
             }
             @SpanSpacers(spanLanes)
+            @LessonTip(lesson)
         </button>
+    };
+
+    // Hover pill of a lesson card (same mechanism as EventTip).
+    private RenderFragment LessonTip(TimetableLesson l) => __builder =>
+    {
+        <span class="ev-tip-src" hidden>
+            <span class="ev-tip-head"><span class="ev-tip-dot"></span>@(l.SubjectName.Length > 0 ? l.SubjectName : LessonTitle(l))</span>
+            <span class="ev-tip-meta">
+                @if (l.Change != TimetableChange.None)
+                {
+                    <span class="ev-tip-chip ev-tip-type"><i data-lucide="@ChangeIcon(l.Change)"></i> @ChangeLabel(l.Change)</span>
+                }
+                <span class="ev-tip-chip"><i data-lucide="clock"></i> @($"{l.Start:H:mm}–{l.End:H:mm}")</span>
+                @if (!string.IsNullOrWhiteSpace(l.Room))
+                {
+                    <span class="ev-tip-chip"><i data-lucide="map-pin"></i> @l.Room</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(l.Teacher))
+                {
+                    <span class="ev-tip-chip"><i data-lucide="user"></i> @l.Teacher</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(l.GroupFullName ?? l.Group))
+                {
+                    <span class="ev-tip-chip"><i data-lucide="users"></i> @(l.GroupFullName ?? l.Group)</span>
+                }
+                @if (l.CycleName != null)
+                {
+                    <span class="ev-tip-chip"><i data-lucide="repeat"></i> @l.CycleName</span>
+                }
+            </span>
+            @if (!string.IsNullOrWhiteSpace(l.ChangeInfo))
+            {
+                <span class="ev-tip-desc">@l.ChangeInfo</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(l.Theme))
+            {
+                <span class="ev-tip-desc">Téma: @l.Theme</span>
+            }
+        </span>
     };
 
     private RenderFragment TimetableSection() => __builder =>
@@ -1245,7 +1325,7 @@
                             </span>
                             @foreach (var e in dayEvents.Take(2))
                             {
-                                <span class="tt-dayevent" title="@e.Title" style="background:color-mix(in srgb, @e.Color 18%, transparent); color:color-mix(in srgb, @e.Color 70%, black)">@e.Title</span>
+                                <span class="tt-dayevent" data-ev-tip="@e.Color" tabindex="0" style="background:color-mix(in srgb, @e.Color 18%, transparent); color:color-mix(in srgb, @e.Color 70%, black)">@e.Title@EventTip(e)</span>
                             }
                             @if (dayEvents.Count > 2)
                             {
@@ -1311,9 +1391,9 @@
                         foreach (var sp in spans)
                         {
                             var e = sp.Event;
-                            <span class="tt-event tt-event-span" title="@EventTooltip(e)"
+                            <span class="tt-event tt-event-span" data-ev-tip="@e.Color" tabindex="0" aria-label="@e.Title"
                                   style="grid-row:@(di + 2); grid-column:@(sp.First + 2) / span @sp.Count; --tt-lane:@sp.Lane; background:color-mix(in srgb, @e.Color 20%, var(--color-bg)); color:color-mix(in srgb, @e.Color 70%, black)">
-                                <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>
+                                <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>@EventTip(e)
                             </span>
                         }
                     }
@@ -1365,11 +1445,6 @@
                     }
                 </div>
             }
-
-            @if (_tt.IsPermanent)
-            {
-                <p class="tt-note">Zdroj: stálý rozvrh v Bakalářích. Suplování a změny najdeš v aktuálním týdnu.</p>
-            }
             else
             {
             <div>
@@ -1402,7 +1477,6 @@
                         }
                     </ul>
                 }
-                <p class="tt-note">Zdroj: veřejný rozvrh v Bakalářích, obnovuje se každých 10 minut.</p>
             </div>
             }
         }
