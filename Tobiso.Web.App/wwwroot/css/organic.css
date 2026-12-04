@@ -1994,8 +1994,8 @@ html .katex .mathit {
     top: 0;
     left: 0;
     max-width: min(380px, calc(100vw - 16px));
-    padding: 8px 16px 8px 12px;
-    border-radius: 22px;
+    padding: 10px 18px 11px 16px;
+    border-radius: 18px;
     border: 1.5px solid color-mix(in srgb, var(--ev-color) 45%, var(--color-divider));
     background: var(--color-bg);
     color: var(--color-text);
@@ -2056,6 +2056,7 @@ html .katex .mathit {
 }
 
 .ev-tip-desc {
+    display: block;
     margin-top: 5px;
     padding-left: 17px;
     color: var(--color-neutral-700);
