@@ -197,6 +197,11 @@
     color: var(--color-accent-800);
 }
 
+.calendar-tag-bakalari {
+    background: var(--color-accent-2-200);
+    color: var(--color-accent-2-800);
+}
+
 .calendar-row-actions {
     display: flex;
     gap: var(--space-2);
@@ -265,6 +270,14 @@
 .calendar-chips .chip { font-size: 14px; padding: 6px 14px; }
 
 .calendar-hint { font-size: 13px; color: var(--color-neutral-600); }
+
+.calendar-check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 14px;
+    cursor: pointer;
+}
 .calendar-error { margin: 0; color: var(--color-accent-700); font-weight: 600; }
 
 .calendar-form-actions {
@@ -772,6 +785,21 @@
 }
 
 .tt-event .calendar-dot { flex-shrink: 0; }
+
+/* Fixed height so the spacers in the periods match the spanning chips drawn over them. */
+.tt-event { line-height: 16px; }
+
+.tt-event-spacer { visibility: hidden; height: 20px; }
+
+/* One event over neighbouring periods: a single chip across them, over the spacers at the bottom of the cards. */
+.tt-event-span {
+    position: relative;
+    align-self: end;
+    margin: 0 13.5px calc(9.5px + var(--tt-lane, 0) * 24px);
+    cursor: default;
+}
+
+.tt-free-events.tt-free-spanned { justify-content: flex-end; }
 
 .tt-free-events {
     display: flex;

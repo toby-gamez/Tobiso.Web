@@ -243,6 +243,7 @@ public static class IcsBuilder
                 : $"{t.Name}: {baseUrl}/categories/{t.CategoryId}");
             parts.Add("Témata:\n" + string.Join("\n", themes));
         }
+        if (e.IsInBakalari) parts.Add("Zapsáno také v Bakalářích.");
         return string.Join("\n\n", parts);
     }
 

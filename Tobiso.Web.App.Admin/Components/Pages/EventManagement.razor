@@ -106,6 +106,11 @@ else
                                     <span>·</span>
                                     <span>@eventItem.CreatedByName</span>
                                 }
+                                @if (eventItem.IsInBakalari)
+                                {
+                                    <span>·</span>
+                                    <span>V Bakalářích</span>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(eventItem.Location))
                                 {
                                     <span>·</span>
@@ -339,6 +344,11 @@ else
                     <div class="field">
                         <label>Místo</label>
                         <InputText class="input" @bind-Value="eventModel.Location" />
+                    </div>
+
+                    <div class="checkbox-field">
+                        <InputCheckbox @bind-Value="eventModel.IsInBakalari" />
+                        <label>Událost je zapsaná i v Bakalářích</label>
                     </div>
 
                     <div class="checkbox-field">
@@ -582,6 +592,7 @@ else
             Description = eventResponse.Description,
             IsAllDay = eventResponse.IsAllDay,
             Location = eventResponse.Location,
+            IsInBakalari = eventResponse.IsInBakalari,
             Color = eventResponse.CustomColor ?? eventResponse.Color,
             UseCustomColor = eventResponse.CustomColor != null,
             IsRecurring = eventResponse.IsRecurring,
@@ -667,6 +678,7 @@ else
                     EndDate = endDateTime,
                     IsAllDay = eventModel.IsAllDay,
                     Location = eventModel.Location,
+                    IsInBakalari = eventModel.IsInBakalari,
                     Color = eventModel.UseCustomColor ? eventModel.Color : null,
                     IsRecurring = eventModel.IsRecurring,
                     RecurrencePattern = eventModel.RecurrencePattern,
@@ -695,6 +707,7 @@ else
                     EndDate = endDateTime,
                     IsAllDay = eventModel.IsAllDay,
                     Location = eventModel.Location,
+                    IsInBakalari = eventModel.IsInBakalari,
                     Color = eventModel.UseCustomColor ? eventModel.Color : null,
                     IsRecurring = eventModel.IsRecurring,
                     RecurrencePattern = eventModel.RecurrencePattern,
@@ -747,6 +760,7 @@ else
         public string? Description { get; set; }
         public bool IsAllDay { get; set; }
         public string? Location { get; set; }
+        public bool IsInBakalari { get; set; }
         // Unchecked = the event follows its type's color; Color is then ignored.
         public bool UseCustomColor { get; set; }
         public string Color { get; set; } = "#007bff";

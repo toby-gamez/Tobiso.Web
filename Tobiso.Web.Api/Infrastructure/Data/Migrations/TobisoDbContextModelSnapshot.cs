@@ -1082,6 +1082,9 @@ namespace Tobiso.Web.Api.Infrastructure.Data.Migrations
                     b.Property<bool>("IsAllDay")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsInBakalari")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsRecurring")
                         .HasColumnType("bit");
 

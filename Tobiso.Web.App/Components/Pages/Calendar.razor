@@ -148,6 +148,11 @@
                 }
             </div>
 
+            <label class="calendar-check">
+                <input type="checkbox" @bind="_form.IsInBakalari" />
+                <span>Je zapsaná i v Bakalářích</span>
+            </label>
+
             <div class="field">
                 <label for="ev-desc">Poznámka (nepovinné)</label>
                 <textarea id="ev-desc" class="input" rows="2" maxlength="1000" @bind="_form.Description"></textarea>
@@ -374,6 +379,7 @@
         public DateTime Start { get; set; } = DateTime.Today;
         public DateTime? End { get; set; }
         public int Target { get; set; } = PersonalTarget;
+        public bool IsInBakalari { get; set; }
         public List<EventThemeDto> Themes { get; set; } = [];
     }
 
@@ -571,6 +577,7 @@
                 EventScope.Group => e.GroupId ?? PersonalTarget,
                 _ => PersonalTarget
             },
+            IsInBakalari = e.IsInBakalari,
             Themes = [.. e.Themes]
         };
         _themeSearch = "";
@@ -594,6 +601,7 @@
                 _ => EventScope.Group
             },
             GroupId = _form.Target > 0 ? _form.Target : null,
+            IsInBakalari = _form.IsInBakalari,
             Themes = _form.Themes
         };
 
@@ -687,10 +695,14 @@
                         }
                     </span>
                 }
-                @if (e.Type != EventType.DayOff || e.Scope != EventScope.Global || e.CreatedByUserId != null)
+                @if (e.Type != EventType.DayOff || e.Scope != EventScope.Global || e.CreatedByUserId != null || e.IsInBakalari)
                 {
                     <span class="calendar-tags">
                         <span class="calendar-tag">@TypeLabel(e.Type)</span>
+                        @if (e.IsInBakalari)
+                        {
+                            <span class="calendar-tag calendar-tag-bakalari"><i data-lucide="school"></i> V Bakalářích</span>
+                        }
                         @if (e.Scope != EventScope.Global)
                         {
                             <span class="calendar-tag">@ScopeLabel(e)</span>
@@ -1065,6 +1077,37 @@
     private List<EventResponse> EventsDuring(DateTime start, DateTime end) =>
         [.. _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && Overlaps(e, start, end)).OrderBy(e => e.StartDate)];
 
+    // One event over several neighbouring periods (e.g. a test over a double lesson) is drawn once across them
+    // instead of once per lesson; each such event gets a lane so overlapping ones stack.
+    private sealed record EventSpan(EventResponse Event, int First, int Count, int Lane);
+
+    private List<EventSpan> EventSpans(DateTime day, List<TimetableSlot> slots)
+    {
+        var spans = new List<EventSpan>();
+        var laneEnds = new List<int>();
+        foreach (var e in _events.Where(e => e.Type != EventType.DayOff && IsTimed(e)).OrderBy(e => e.StartDate))
+        {
+            var hit = Enumerable.Range(0, slots.Count)
+                .Where(i => Overlaps(e, day + slots[i].Begin, day + slots[i].End)).ToList();
+            if (hit.Count < 2) continue;
+            var (first, last) = (hit[0], hit[^1]);
+            var lane = laneEnds.FindIndex(end => end < first);
+            if (lane < 0) { lane = laneEnds.Count; laneEnds.Add(last); }
+            else laneEnds[lane] = last;
+            spans.Add(new EventSpan(e, first, last - first + 1, lane));
+        }
+        return spans;
+    }
+
+    // Empty chips that keep room at the bottom of a period for the spanning events drawn over it.
+    private static RenderFragment SpanSpacers(int lanes) => __builder =>
+    {
+        for (var i = 0; i < lanes; i++)
+        {
+            <span class="tt-event tt-event-spacer" aria-hidden="true"></span>
+        }
+    };
+
     private static string EventTooltip(EventResponse e) =>
         string.IsNullOrWhiteSpace(e.Description) ? e.Title : $"{e.Title} – {e.Description}";
 
@@ -1079,7 +1122,7 @@
         }
     };
 
-    private RenderFragment LessonCard(TimetableLesson lesson, IReadOnlyList<TimetableLesson> instead, IReadOnlyList<EventResponse>? events = null) => __builder =>
+    private RenderFragment LessonCard(TimetableLesson lesson, IReadOnlyList<TimetableLesson> instead, IReadOnlyList<EventResponse>? events = null, int spanLanes = 0) => __builder =>
     {
         var gone = IsGone(lesson);
         var group = GroupLabel(lesson);
@@ -1114,6 +1157,7 @@
             {
                 @EventChips(events)
             }
+            @SpanSpacers(spanLanes)
         </button>
     };
 
@@ -1229,34 +1273,48 @@
                             </div>
                             continue;
                         }
+                        var spans = _tt.IsPermanent ? [] : EventSpans(d.Date, slots);
                         for (var si = 0; si < slots.Count; si++)
                         {
                             var slot = slots[si];
+                            var covering = spans.Where(sp => sp.First <= si && si < sp.First + sp.Count).ToList();
+                            var lanes = covering.Count == 0 ? 0 : covering.Max(sp => sp.Lane) + 1;
                             var inSlot = d.Lessons.Where(l => l.Start.TimeOfDay == slot.Begin && Visible(l)).ToList();
                             var active = inSlot.Where(l => !IsGone(l)).ToList();
                             var gone = inSlot.Where(IsGone).ToList();
-                            var slotEvents = _tt.IsPermanent ? [] : EventsDuring(d.Date + slot.Begin, d.Date + slot.End);
-                            <div class="tt-cell @(inSlot.Count == 0 ? "tt-free" : "") @(slotEvents.Count > 0 ? "tt-has-event" : "")" style="grid-row:@(di + 2); grid-column:@(si + 2)">
+                            var slotEvents = _tt.IsPermanent ? [] : EventsDuring(d.Date + slot.Begin, d.Date + slot.End)
+                                .Where(e => covering.All(sp => sp.Event != e)).ToList();
+                            <div class="tt-cell @(inSlot.Count == 0 ? "tt-free" : "") @(slotEvents.Count > 0 || lanes > 0 ? "tt-has-event" : "")" style="grid-row:@(di + 2); grid-column:@(si + 2)">
                                 @if (active.Count > 0)
                                 {
                                     // What was cancelled here is shown on the lesson that took its place.
                                     for (var ai = 0; ai < active.Count; ai++)
                                     {
-                                        @LessonCard(active[ai], ai == active.Count - 1 ? gone : [], ai == active.Count - 1 ? slotEvents : null)
+                                        var lastActive = ai == active.Count - 1;
+                                        @LessonCard(active[ai], lastActive ? gone : [], lastActive ? slotEvents : null, lastActive ? lanes : 0)
                                     }
                                 }
                                 else if (gone.Count > 0)
                                 {
                                     for (var gi = 0; gi < gone.Count; gi++)
                                     {
-                                        @LessonCard(gone[gi], [], gi == gone.Count - 1 ? slotEvents : null)
+                                        var lastGone = gi == gone.Count - 1;
+                                        @LessonCard(gone[gi], [], lastGone ? slotEvents : null, lastGone ? lanes : 0)
                                     }
                                 }
-                                else if (slotEvents.Count > 0)
+                                else if (slotEvents.Count > 0 || lanes > 0)
                                 {
-                                    <div class="tt-free-events">@EventChips(slotEvents)</div>
+                                    <div class="tt-free-events @(lanes > 0 ? "tt-free-spanned" : "")">@EventChips(slotEvents)@SpanSpacers(lanes)</div>
                                 }
                             </div>
+                        }
+                        foreach (var sp in spans)
+                        {
+                            var e = sp.Event;
+                            <span class="tt-event tt-event-span" title="@EventTooltip(e)"
+                                  style="grid-row:@(di + 2); grid-column:@(sp.First + 2) / span @sp.Count; --tt-lane:@sp.Lane; background:color-mix(in srgb, @e.Color 20%, var(--color-bg)); color:color-mix(in srgb, @e.Color 70%, black)">
+                                <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>
+                            </span>
                         }
                     }
                 </div>

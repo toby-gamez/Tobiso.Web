@@ -19,6 +19,8 @@ public class Event
     public DateTime? EndDate { get; set; }
     public bool IsAllDay { get; set; }
     public string? Location { get; set; }
+    // True = the event is also entered in Bakaláři (the school's system); the calendar then says so.
+    public bool IsInBakalari { get; set; }
     // Null = follow the type's color (see DefaultColor); set only when the admin picks one on purpose.
     public string? Color { get; set; }
     public DateTime CreatedAt { get; set; }

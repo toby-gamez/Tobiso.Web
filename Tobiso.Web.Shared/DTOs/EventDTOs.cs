@@ -11,6 +11,7 @@ public class EventResponse
     public DateTime? EndDate { get; set; }
     public bool IsAllDay { get; set; }
     public string? Location { get; set; }
+    public bool IsInBakalari { get; set; }
     // The color to draw: the admin's own pick, or the type's color when none was picked.
     public string Color { get; set; } = "#007bff";
     // The admin's own pick (null = follows the type), so the edit form knows which one it is.
@@ -48,6 +49,7 @@ public class CreateEventRequest
     public DateTime? EndDate { get; set; }
     public bool IsAllDay { get; set; }
     public string? Location { get; set; }
+    public bool IsInBakalari { get; set; }
     // Null = use the type's color.
     public string? Color { get; set; }
     public bool IsRecurring { get; set; }
@@ -68,6 +70,7 @@ public class UpdateEventRequest
     public DateTime? EndDate { get; set; }
     public bool IsAllDay { get; set; }
     public string? Location { get; set; }
+    public bool IsInBakalari { get; set; }
     // Null = use the type's color.
     public string? Color { get; set; }
     public bool IsRecurring { get; set; }
@@ -95,6 +98,7 @@ public class StudentEventRequest
     public DateTime StartDate { get; set; }
     public DateTime? EndDate { get; set; }
     public EventType Type { get; set; } = EventType.Test;
+    public bool IsInBakalari { get; set; }
     public EventScope Scope { get; set; } = EventScope.Personal;
     public int? GroupId { get; set; }
     public List<EventThemeDto> Themes { get; set; } = [];

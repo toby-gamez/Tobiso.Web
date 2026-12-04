@@ -137,6 +137,7 @@ public class EventService : IEventService
                 EndDate = request.EndDate,
                 IsAllDay = request.IsAllDay,
                 Location = request.Location,
+                IsInBakalari = request.IsInBakalari,
                 Color = NormalizeColor(request.Color),
                 IsRecurring = request.IsRecurring,
                 RecurrencePattern = request.RecurrencePattern,
@@ -180,6 +181,7 @@ public class EventService : IEventService
             eventEntity.EndDate = request.EndDate;
             eventEntity.IsAllDay = request.IsAllDay;
             eventEntity.Location = request.Location;
+            eventEntity.IsInBakalari = request.IsInBakalari;
             eventEntity.Color = NormalizeColor(request.Color);
             eventEntity.IsRecurring = request.IsRecurring;
             eventEntity.RecurrencePattern = request.RecurrencePattern;
@@ -325,6 +327,7 @@ public class EventService : IEventService
         eventEntity.EndDate = end == start ? null : end;
         eventEntity.IsAllDay = true;
         eventEntity.Location = null;
+        eventEntity.IsInBakalari = request.IsInBakalari;
         eventEntity.IsRecurring = false;
         eventEntity.RecurrencePattern = null;
         eventEntity.RecurrenceEndDate = null;
@@ -439,6 +442,7 @@ public class EventService : IEventService
             EndDate = endDate,
             IsAllDay = eventEntity.IsAllDay,
             Location = eventEntity.Location,
+            IsInBakalari = eventEntity.IsInBakalari,
             Color = eventEntity.EffectiveColor,
             CustomColor = eventEntity.Color,
             IsRecurring = eventEntity.IsRecurring,
