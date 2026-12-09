@@ -1,0 +1,175 @@
+@using Tobiso.Web.Shared.DTOs
+@inject HttpClient HttpClient
+@inject IConfiguration Configuration
+@inject ILogger<DocumentPicker> Logger
+@inject IJSRuntime JS
+
+@* Výběr už nahraného dokumentu ze správy dokumentů (/documents) - vrátí jeho plnou URL na files.tobiso.com. *@
+<div class="doc-picker">
+    <button type="button" class="btn btn-secondary btn-sm" @onclick="Toggle">
+        <i data-lucide="@(_open ? "chevron-up" : "folder-open")"></i> @(_open ? "Zavřít výběr" : "Vybrat z Documents")
+    </button>
+
+    @if (_open)
+    {
+        <div class="doc-picker-panel">
+            <input class="input" placeholder="Hledat dokument podle názvu…" @bind="_search" @bind:event="oninput" />
+
+            @if (_loading)
+            {
+                <div class="doc-picker-empty"><i data-lucide="loader-2" class="spinner"></i> Načítám dokumenty…</div>
+            }
+            else if (_error != null)
+            {
+                <div class="doc-picker-empty doc-picker-error">
+                    @_error
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="Reload">Zkusit znovu</button>
+                </div>
+            }
+            else
+            {
+                var matches = Matches().ToList();
+                @if (matches.Count == 0)
+                {
+                    <div class="doc-picker-empty">
+                        @(_documents.Count == 0 ? "Zatím nejsou nahrané žádné dokumenty." : "Žádný dokument neodpovídá hledání.")
+                        <a href="/documents" target="_blank">Nahrát v Documents</a>
+                    </div>
+                }
+                else
+                {
+                    <ul class="doc-picker-list">
+                        @foreach (var doc in matches)
+                        {
+                            var d = doc;
+                            var url = FullUrl(d.Url);
+                            <li>
+                                <button type="button" class="doc-picker-item @(url == SelectedUrl ? "selected" : "")" @onclick="() => Pick(d)">
+                                    <i data-lucide="@Icon(d.OriginalFileName)"></i>
+                                    <span class="doc-picker-name">@DisplayName(d)</span>
+                                    <span class="doc-picker-size">@SizeLabel(d.Size)</span>
+                                    @if (url == SelectedUrl)
+                                    {
+                                        <i data-lucide="check" class="doc-picker-check"></i>
+                                    }
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+                <div class="doc-picker-footer">
+                    <a href="/documents" target="_blank">Spravovat dokumenty</a>
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="Reload"><i data-lucide="refresh-cw"></i> Obnovit</button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The URL currently in the form; the matching document is highlighted.</summary>
+    [Parameter] public string? SelectedUrl { get; set; }
+
+    /// <summary>Called with the picked document; its Url is already the full public URL.</summary>
+    [Parameter] public EventCallback<PickedDocument> OnPicked { get; set; }
+
+    public record PickedDocument(string Url, string Name);
+
+    private const string FilesBaseAddress = "https://files.tobiso.com";
+    private const string Category = "documents";
+
+    private bool _open;
+    private bool _loading;
+    private string? _error;
+    private string _search = "";
+    private List<FileUploadResponse> _documents = [];
+    private bool _loaded;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) => await JS.InvokeVoidAsync("initLucide");
+
+    private async Task Toggle()
+    {
+        _open = !_open;
+        if (_open && !_loaded) await Reload();
+    }
+
+    private async Task Reload()
+    {
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{FilesBaseAddress}/api/files/{Category}");
+            if (AuthHeader() is { } auth) req.Headers.Authorization = auth;
+            using var resp = await HttpClient.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+            _documents = await resp.Content.ReadFromJsonAsync<List<FileUploadResponse>>() ?? [];
+            _loaded = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading documents for picker");
+            _error = $"Dokumenty se nepodařilo načíst ({ex.Message}).";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private IEnumerable<FileUploadResponse> Matches()
+    {
+        var q = _search.Trim();
+        var list = _documents.OrderBy(DisplayName, StringComparer.CurrentCultureIgnoreCase).AsEnumerable();
+        return q.Length == 0 ? list : list.Where(d => DisplayName(d).Contains(q, StringComparison.CurrentCultureIgnoreCase));
+    }
+
+    private async Task Pick(FileUploadResponse doc)
+    {
+        _open = false;
+        await OnPicked.InvokeAsync(new PickedDocument(FullUrl(doc.Url), Path.GetFileNameWithoutExtension(DisplayName(doc))));
+    }
+
+    private static string DisplayName(FileUploadResponse d) =>
+        string.IsNullOrWhiteSpace(d.OriginalFileName) ? d.FileName : d.OriginalFileName;
+
+    private static string SizeLabel(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):F1} MB" : $"{Math.Max(1, bytes / 1024)} KB";
+
+    private static string Icon(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".pdf" => "file-text",
+        ".pptx" => "presentation",
+        ".xlsx" => "file-spreadsheet",
+        _ => "file"
+    };
+
+    // Same rule as the Documents page: the files API may return relative or other-host URLs.
+    private static string FullUrl(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return "";
+        if (url.StartsWith("http://") || url.StartsWith("https://"))
+        {
+            var uri = new Uri(url);
+            return string.Equals(uri.Host, "files.tobiso.com", StringComparison.OrdinalIgnoreCase)
+                ? url
+                : $"{FilesBaseAddress}{uri.PathAndQuery}";
+        }
+        return FilesBaseAddress + (url.StartsWith('/') ? url : "/" + url);
+    }
+
+    // The files host uses its own Basic credentials (see DocumentUpload.razor).
+    private System.Net.Http.Headers.AuthenticationHeaderValue? AuthHeader()
+    {
+        var user = Configuration["Files:BasicAuth:Username"];
+        var pass = Configuration["Files:BasicAuth:Password"];
+        if (string.IsNullOrEmpty(user) || pass == null)
+        {
+            Logger.LogWarning("Files:BasicAuth:Username/Password is not configured");
+            return null;
+        }
+        var raw = System.Text.Encoding.UTF8.GetBytes($"{user}:{pass}");
+        return new("Basic", Convert.ToBase64String(raw));
+    }
+}

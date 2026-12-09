@@ -48,7 +48,8 @@
                         <label>Odkaz *</label>
                         <input class="input" maxlength="@StudyMaterialService.MaxUrlLength" @bind="editing.Url"
                                placeholder="https://…" />
-                        <small class="muted">Odkaz na soubor nebo web. Soubor můžeš nahrát v <a href="/documents" target="_blank">Documents</a> a zkopírovat jeho URL.</small>
+                        <small class="muted">Odkaz na web, nebo vyber soubor, který už je nahraný v <a href="/documents" target="_blank">Documents</a>.</small>
+                        <DocumentPicker SelectedUrl="@editing.Url" OnPicked="OnDocumentPicked" />
                     </div>
 
                     <div class="field">
@@ -308,6 +309,15 @@
     {
         editing = null;
         editingId = null;
+    }
+
+    // Fills the link; the title too when it's still empty, so picking a file is usually all it takes.
+    private void OnDocumentPicked(DocumentPicker.PickedDocument doc)
+    {
+        if (editing == null) return;
+        editing.Url = doc.Url;
+        if (string.IsNullOrWhiteSpace(editing.Title))
+            editing.Title = doc.Name.Length > StudyMaterialService.MaxTitleLength ? doc.Name[..StudyMaterialService.MaxTitleLength] : doc.Name;
     }
 
     private void ToggleClass(int classId, bool on)
