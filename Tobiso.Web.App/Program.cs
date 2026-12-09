@@ -185,6 +185,7 @@ services.AddScoped<IQuestionService, QuestionService>();
 services.AddScoped<IExplanationService, ExplanationService>();
 services.AddScoped<IEventService, EventService>();
 services.AddScoped<IClassService, ClassService>();
+services.AddScoped<IStudyMaterialService, StudyMaterialService>();
 services.AddScoped<IDutyService, DutyService>();
 services.AddHttpClient<ITimetableService, TimetableService>(c => c.Timeout = TimeSpan.FromSeconds(15));
 services.AddScoped<ICalendarFeedService, CalendarFeedService>();

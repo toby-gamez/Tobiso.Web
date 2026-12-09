@@ -74,6 +74,11 @@ public class TobisoDbContext : DbContext
     public DbSet<PostDifficultyRating> PostDifficultyRatings { get; set; }
     public DbSet<PostVideo> PostVideos { get; set; }
 
+    public DbSet<StudyMaterial> StudyMaterials { get; set; }
+    public DbSet<StudyMaterialPost> StudyMaterialPosts { get; set; }
+    public DbSet<StudyMaterialCategory> StudyMaterialCategories { get; set; }
+    public DbSet<StudyMaterialClass> StudyMaterialClasses { get; set; }
+
     public DbSet<PostKeyTerms> PostKeyTerms { get; set; }
     public DbSet<PostConceptMap> PostConceptMaps { get; set; }
     public DbSet<PostCrossConnection> PostCrossConnections { get; set; }
@@ -440,6 +445,43 @@ public class TobisoDbContext : DbContext
                 .WithMany(c => c.InteractiveExerciseCategories)
                 .HasForeignKey(e => e.CategoryId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Study materials ("Další studijní materiály") and their post / category / class links
+        modelBuilder.Entity<StudyMaterial>(entity =>
+        {
+            entity.Property(e => e.Title).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Description).HasMaxLength(1000);
+            entity.Property(e => e.Url).IsRequired().HasMaxLength(1000);
+            entity.Property(e => e.Visibility).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+        });
+
+        modelBuilder.Entity<StudyMaterialPost>(entity =>
+        {
+            entity.HasKey(e => new { e.StudyMaterialId, e.PostId });
+            entity.HasOne(e => e.StudyMaterial).WithMany(m => m.Posts)
+                .HasForeignKey(e => e.StudyMaterialId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Post).WithMany()
+                .HasForeignKey(e => e.PostId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StudyMaterialCategory>(entity =>
+        {
+            entity.HasKey(e => new { e.StudyMaterialId, e.CategoryId });
+            entity.HasOne(e => e.StudyMaterial).WithMany(m => m.Categories)
+                .HasForeignKey(e => e.StudyMaterialId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Category).WithMany()
+                .HasForeignKey(e => e.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StudyMaterialClass>(entity =>
+        {
+            entity.HasKey(e => new { e.StudyMaterialId, e.ClassId });
+            entity.HasOne(e => e.StudyMaterial).WithMany(m => m.Classes)
+                .HasForeignKey(e => e.StudyMaterialId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Class).WithMany()
+                .HasForeignKey(e => e.ClassId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Configure AppUser

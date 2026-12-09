@@ -118,6 +118,7 @@ These tables cache AI-generated content per post to avoid redundant API calls:
 - `Question` / `Answer` — Multiple-choice quiz questions per post
 - `Event` — Calendar event (title, description, date)
 - `Feedback` — Student feedback submission
+- `StudyMaterial` — Extra study material (link) shown under posts as "Další studijní materiály". Linked to many posts (`StudyMaterialPost`) and/or categories (`StudyMaterialCategory`, applies to the category and all its subcategories). `Visibility` is `Public` or `Classes` (only approved class members; `StudyMaterialClass` optionally narrows it to specific classes). Managed in admin at `/materials`; served by `StudyMaterialService`.
 - `DeviceToken` — FCM token for push notifications
 
 ---

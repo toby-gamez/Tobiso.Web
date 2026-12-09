@@ -11,6 +11,7 @@
 @inject IQuestionService QuestionService
 @inject IUserProgressService UserProgressService
 @inject IInteractiveExerciseService ExerciseService
+@inject IStudyMaterialService StudyMaterialService
 @inject IUserService UserService
 @inject ITobisoAnonymApi AnonymApi
 @inject AuthenticationStateProvider AuthState
@@ -579,6 +580,57 @@ else
                 </div>
             }
 
+            @if (_materials.Items.Count > 0 || _materials.LockedCount > 0)
+            {
+                <section id="materials-section" class="materials-section">
+                    <h2 class="materials-heading"><i data-lucide="library" style="color:var(--color-accent-2-600)"></i> Další studijní materiály</h2>
+                    @if (_materials.Items.Count > 0)
+                    {
+                        <div class="materials-list">
+                            @foreach (var m in _materials.Items)
+                            {
+                                <a href="@m.Url" class="material-card lift" target="_blank" rel="noopener noreferrer">
+                                    <span class="material-icon"><i data-lucide="@MaterialIcon(m.Url)"></i></span>
+                                    <span class="material-body">
+                                        <span class="material-title">
+                                            @m.Title
+                                            @if (m.Visibility == Tobiso.Web.Domain.Entities.StudyMaterialVisibility.Classes)
+                                            {
+                                                <span class="material-badge" title="Vidí jen žáci třídy"><i data-lucide="school"></i> Pro třídu</span>
+                                            }
+                                        </span>
+                                        @if (!string.IsNullOrWhiteSpace(m.Description))
+                                        {
+                                            <span class="material-desc">@m.Description</span>
+                                        }
+                                    </span>
+                                    <i data-lucide="external-link" class="material-open"></i>
+                                </a>
+                            }
+                        </div>
+                    }
+                    @if (_materials.LockedCount > 0)
+                    {
+                        <div class="materials-locked">
+                            <i data-lucide="lock"></i>
+                            <span>
+                                @(_materials.LockedCount == 1 ? "Další 1 materiál je" : $"Dalších {_materials.LockedCount} materiálů je")
+                                dostupných jen pro žáky tříd.
+                                @if (_userId.HasValue)
+                                {
+                                    <a href="/profil">Přidej se do své třídy v profilu.</a>
+                                }
+                                else
+                                {
+                                    <a href="/prihlaseni">Přihlas se</a>
+                                    <span> a přidej se do své třídy.</span>
+                                }
+                            </span>
+                        </div>
+                    }
+                </section>
+            }
+
             <button class="facts-toggle" @onclick="ToggleFacts">
                 <span><i data-lucide="lightbulb" style="color:var(--color-accent-600)"></i> Věděl jsi, že…?</span>
                 <i data-lucide="@(_factsOpen ? "chevron-up" : "chevron-down")"></i>
@@ -775,6 +827,7 @@ else
     private List<PersonSummaryResponse> _allPeople = [];
     private List<InteractiveExerciseResponse> _exercises = [];
     private PostVideoResponse? _video;
+    private PostStudyMaterials _materials = new([], 0);
     private bool _versionsOpen, _readingOpen, _moreOpen, _factsOpen, _bookmarked, _notesOpen;
     private string? _shareFeedback;
     private string _noteContent = "";
@@ -1003,6 +1056,9 @@ else
             _userId = null;
         }
 
+        try { _materials = await StudyMaterialService.GetForPostAsync(_post.Id, _userId); }
+        catch { _materials = new([], 0); }
+
 
         // Fire-and-forget: person mentions are a progressive enhancement, don't block the render.
         _ = DetectPersonMentions(_loadGeneration);
@@ -1218,6 +1274,20 @@ else
     private static readonly Regex YoutubeIdPattern = new(
         @"(?:youtube(?:-nocookie)?\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})",
         RegexOptions.Compiled);
+
+    // Icon by what the link most likely points to (file extension or well-known host).
+    private static string MaterialIcon(string url)
+    {
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath.ToLowerInvariant() : url.ToLowerInvariant();
+        var host = uri?.Host.ToLowerInvariant() ?? "";
+        if (host.Contains("youtube.") || host == "youtu.be" || path.EndsWith(".mp4")) return "video";
+        if (path.EndsWith(".pdf")) return "file-text";
+        if (path.EndsWith(".ppt") || path.EndsWith(".pptx") || host.Contains("slides")) return "presentation";
+        if (path.EndsWith(".xls") || path.EndsWith(".xlsx") || path.EndsWith(".csv")) return "sheet";
+        if (path.EndsWith(".doc") || path.EndsWith(".docx") || path.EndsWith(".odt")) return "file-type";
+        if (path.EndsWith(".png") || path.EndsWith(".jpg") || path.EndsWith(".jpeg") || path.EndsWith(".svg") || path.EndsWith(".webp")) return "image";
+        return "link";
+    }
 
     private static string? YoutubeEmbedUrl(PostVideoResponse video)
     {
