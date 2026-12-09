@@ -874,6 +874,7 @@
 /* "Další studijní materiály" */
 .materials-section {
     margin-top: var(--space-8);
+    margin-bottom: var(--space-8);
     max-width: 68ch;
 }
 
