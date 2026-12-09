@@ -1816,6 +1816,91 @@ namespace Tobiso.Web.Api.Infrastructure.Data.Migrations
                     b.ToTable("SchoolClasses");
                 });
 
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterial", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("OrderIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StudyMaterials");
+                });
+
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterialCategory", b =>
+                {
+                    b.Property<int>("StudyMaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("StudyMaterialId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("StudyMaterialCategories");
+                });
+
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterialClass", b =>
+                {
+                    b.Property<int>("StudyMaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ClassId")
+                        .HasColumnType("int");
+
+                    b.HasKey("StudyMaterialId", "ClassId");
+
+                    b.HasIndex("ClassId");
+
+                    b.ToTable("StudyMaterialClasses");
+                });
+
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterialPost", b =>
+                {
+                    b.Property<int>("StudyMaterialId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.HasKey("StudyMaterialId", "PostId");
+
+                    b.HasIndex("PostId");
+
+                    b.ToTable("StudyMaterialPosts");
+                });
+
             modelBuilder.Entity("Tobiso.Web.Domain.Entities.UserActivityDay", b =>
                 {
                     b.Property<int>("UserId")
@@ -2648,6 +2733,63 @@ namespace Tobiso.Web.Api.Infrastructure.Data.Migrations
                     b.Navigation("Grade");
                 });
 
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterialCategory", b =>
+                {
+                    b.HasOne("Tobiso.Web.Domain.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tobiso.Web.Domain.Entities.StudyMaterial", "StudyMaterial")
+                        .WithMany("Categories")
+                        .HasForeignKey("StudyMaterialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("StudyMaterial");
+                });
+
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterialClass", b =>
+                {
+                    b.HasOne("Tobiso.Web.Domain.Entities.SchoolClass", "Class")
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tobiso.Web.Domain.Entities.StudyMaterial", "StudyMaterial")
+                        .WithMany("Classes")
+                        .HasForeignKey("StudyMaterialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Class");
+
+                    b.Navigation("StudyMaterial");
+                });
+
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterialPost", b =>
+                {
+                    b.HasOne("Tobiso.Web.Domain.Entities.Post", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tobiso.Web.Domain.Entities.StudyMaterial", "StudyMaterial")
+                        .WithMany("Posts")
+                        .HasForeignKey("StudyMaterialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+
+                    b.Navigation("StudyMaterial");
+                });
+
             modelBuilder.Entity("Tobiso.Web.Domain.Entities.UserActivityDay", b =>
                 {
                     b.HasOne("Tobiso.Web.Domain.Entities.AppUser", "User")
@@ -2843,6 +2985,15 @@ namespace Tobiso.Web.Api.Infrastructure.Data.Migrations
                     b.Navigation("Groups");
 
                     b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("Tobiso.Web.Domain.Entities.StudyMaterial", b =>
+                {
+                    b.Navigation("Categories");
+
+                    b.Navigation("Classes");
+
+                    b.Navigation("Posts");
                 });
 #pragma warning restore 612, 618
         }

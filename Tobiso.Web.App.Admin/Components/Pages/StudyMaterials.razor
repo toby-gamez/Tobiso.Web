@@ -1,0 +1,416 @@
+@page "/materials"
+@using Tobiso.Web.Api.Services
+@using Tobiso.Web.Domain.Entities
+@using Tobiso.Web.Shared.DTOs
+@inject IStudyMaterialService MaterialService
+@inject IPostService PostService
+@inject ICategoryService CategoryService
+@inject IClassService ClassService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Studijní materiály – Admin</PageTitle>
+
+<div class="mat-page">
+    <div class="mat-header">
+        <h1>Studijní materiály</h1>
+        <span class="mat-muted">Zobrazují se pod článkem v sekci „Další studijní materiály“.</span>
+        @if (editing == null)
+        {
+            <button class="btn btn-primary btn-sm mat-header-action" @onclick="StartCreate">
+                <i data-lucide="plus"></i> Nový materiál
+            </button>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="mat-message @(messageIsError ? "error" : "")">@message</div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="mat-empty">Načítání…</div>
+    }
+    else
+    {
+        @if (editing != null)
+        {
+            <div class="panel mat-editor">
+                <div class="panel-header">@(editingId == null ? "Nový materiál" : "Upravit materiál")</div>
+                <div class="panel-body">
+                    <div class="field">
+                        <label>Název *</label>
+                        <input class="input" maxlength="@StudyMaterialService.MaxTitleLength" @bind="editing.Title"
+                               placeholder="Např. Pracovní list – zlomky" />
+                    </div>
+
+                    <div class="field">
+                        <label>Odkaz *</label>
+                        <input class="input" maxlength="@StudyMaterialService.MaxUrlLength" @bind="editing.Url"
+                               placeholder="https://…" />
+                        <small class="muted">Odkaz na soubor nebo web. Soubor můžeš nahrát v <a href="/documents" target="_blank">Documents</a> a zkopírovat jeho URL.</small>
+                    </div>
+
+                    <div class="field">
+                        <label>Popis</label>
+                        <textarea class="input" rows="2" maxlength="@StudyMaterialService.MaxDescriptionLength" @bind="editing.Description"
+                                  placeholder="Krátce, co v materiálu najdou (nepovinné)"></textarea>
+                    </div>
+
+                    <div class="field">
+                        <label>Kdo materiál uvidí</label>
+                        <div class="mat-visibility">
+                            <label class="radio-field">
+                                <input type="radio" name="mat-visibility" checked="@(editing.Visibility == StudyMaterialVisibility.Public)"
+                                       @onchange="() => editing.Visibility = StudyMaterialVisibility.Public" />
+                                <span><i data-lucide="globe"></i> Veřejný – všichni návštěvníci</span>
+                            </label>
+                            <label class="radio-field">
+                                <input type="radio" name="mat-visibility" checked="@(editing.Visibility == StudyMaterialVisibility.Classes)"
+                                       @onchange="() => editing.Visibility = StudyMaterialVisibility.Classes" />
+                                <span><i data-lucide="school"></i> Jen pro žáky tříd</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    @if (editing.Visibility == StudyMaterialVisibility.Classes)
+                    {
+                        <div class="field">
+                            <label>Třídy</label>
+                            @if (classes.Count == 0)
+                            {
+                                <small class="muted">Zatím neexistuje žádná třída – materiál uvidí každý schválený člen třídy, jakmile nějaká vznikne.</small>
+                            }
+                            else
+                            {
+                                <div class="mat-class-list">
+                                    @foreach (var c in classes)
+                                    {
+                                        var classId = c.Id;
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" checked="@editing.ClassIds.Contains(classId)"
+                                                   @onchange="e => ToggleClass(classId, e.Value is true)" />
+                                            <span>@c.Name</span>
+                                        </label>
+                                    }
+                                </div>
+                                <small class="muted">Nic nevybráno = uvidí ho schválení žáci všech tříd. Žáci, kteří čekají na schválení, ho neuvidí.</small>
+                            }
+                        </div>
+                    }
+
+                    <div class="field">
+                        <label>Přiřazené články</label>
+                        <SearchableMultiSelect Items="postItems"
+                                               Selected="editing.PostIds"
+                                               SelectedChanged="ids => editing.PostIds = ids"
+                                               Placeholder="Hledat článek podle názvu..."
+                                               EmptyText="Žádný článek nenalezen" />
+                        <small class="muted">Můžeš vybrat víc článků naráz.</small>
+                    </div>
+
+                    <div class="field">
+                        <label>Přiřazené kategorie</label>
+                        <SearchableMultiSelect Items="categoryItems"
+                                               Selected="editing.CategoryIds"
+                                               SelectedChanged="ids => editing.CategoryIds = ids"
+                                               Placeholder="Hledat kategorii nebo podkategorii..."
+                                               EmptyText="Žádná kategorie nenalezena" />
+                        <small class="muted">Kategorie předá materiál všem článkům v ní i ve všech jejích podkategoriích.</small>
+                    </div>
+
+                    <div class="field mat-order">
+                        <label>Pořadí</label>
+                        <input class="input" type="number" @bind="editing.OrderIndex" />
+                        <small class="muted">Menší číslo = výš v seznamu.</small>
+                    </div>
+                </div>
+                <div class="panel-footer">
+                    <div class="row-actions">
+                        <button class="btn btn-primary" disabled="@busy" @onclick="Save">
+                            <i data-lucide="save"></i> Uložit
+                        </button>
+                        <button class="btn btn-secondary" disabled="@busy" @onclick="CancelEdit">Zrušit</button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="mat-toolbar">
+            <input class="input mat-search" placeholder="Hledat podle názvu, článku nebo kategorie…" @bind="search" @bind:event="oninput" />
+        </div>
+
+        @if (materials.Count == 0)
+        {
+            <div class="mat-empty">Zatím žádné materiály.</div>
+        }
+        else
+        {
+            var filtered = Filtered().ToList();
+            <div class="data-table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Materiál</th>
+                            <th>Viditelnost</th>
+                            <th>Kde se zobrazuje</th>
+                            <th>Pořadí</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in filtered)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="mat-name">@m.Title</div>
+                                    <a class="mat-url" href="@m.Url" target="_blank" rel="noopener noreferrer">@m.Url</a>
+                                    @if (!string.IsNullOrWhiteSpace(m.Description))
+                                    {
+                                        <div class="mat-desc">@m.Description</div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (m.Visibility == StudyMaterialVisibility.Public)
+                                    {
+                                        <span class="badge badge-success">Veřejný</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-info">Jen třídy</span>
+                                        <div class="mat-desc">@(m.ClassIds.Count == 0 ? "všechny třídy" : string.Join(", ", m.ClassIds.Select(ClassName)))</div>
+                                    }
+                                </td>
+                                <td class="mat-targets">
+                                    @if (m.CategoryIds.Count == 0 && m.PostIds.Count == 0)
+                                    {
+                                        <span class="mat-muted">Nikde – nepřiřazeno</span>
+                                    }
+                                    @foreach (var cid in m.CategoryIds)
+                                    {
+                                        <span class="mat-chip"><i data-lucide="folder"></i> @CategoryName(cid)</span>
+                                    }
+                                    @foreach (var pid in m.PostIds)
+                                    {
+                                        <span class="mat-chip"><i data-lucide="file-text"></i> @PostTitle(pid)</span>
+                                    }
+                                </td>
+                                <td>@m.OrderIndex</td>
+                                <td>
+                                    <div class="row-actions">
+                                        <button class="btn btn-secondary btn-sm" disabled="@busy" @onclick="() => StartEdit(m)">
+                                            <i data-lucide="pencil"></i> Upravit
+                                        </button>
+                                        <button class="btn btn-danger btn-sm" disabled="@busy" @onclick="() => Delete(m)">
+                                            <i data-lucide="trash-2"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (filtered.Count == 0)
+            {
+                <div class="mat-empty">Hledání nic nenašlo.</div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private bool isLoading = true;
+    private bool busy;
+    private string? message;
+    private bool messageIsError;
+    private string search = "";
+
+    private List<StudyMaterialDto> materials = [];
+    private List<SchoolClassDto> classes = [];
+    private Dictionary<int, string> postTitles = [];
+    private Dictionary<int, string> categoryPaths = [];
+    private List<SearchableMultiSelect.Item> postItems = [];
+    private List<SearchableMultiSelect.Item> categoryItems = [];
+
+    private EditModel? editing;
+    private int? editingId;
+
+    private sealed class EditModel
+    {
+        public string Title { get; set; } = "";
+        public string Url { get; set; } = "";
+        public string? Description { get; set; }
+        public StudyMaterialVisibility Visibility { get; set; } = StudyMaterialVisibility.Public;
+        public int OrderIndex { get; set; }
+        public List<int> PostIds { get; set; } = [];
+        public List<int> CategoryIds { get; set; } = [];
+        public List<int> ClassIds { get; set; } = [];
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var posts = await PostService.GetLinks();
+        postTitles = posts.ToDictionary(p => p.Id, p => p.Title);
+        postItems = posts.OrderBy(p => p.Title).Select(p => new SearchableMultiSelect.Item(p.Id, p.Title)).ToList();
+
+        categoryItems = BuildCategoryItems(await CategoryService.GetAll());
+        categoryPaths = categoryItems.ToDictionary(i => i.Id, i => i.Label);
+
+        classes = await ClassService.GetAllAsync();
+        materials = await MaterialService.GetAllAsync();
+        isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) =>
+        await JSRuntime.InvokeVoidAsync("initLucide");
+
+    private IEnumerable<StudyMaterialDto> Filtered()
+    {
+        if (string.IsNullOrWhiteSpace(search)) return materials;
+        var q = search.Trim();
+        return materials.Where(m =>
+            m.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
+            m.Url.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            m.PostIds.Any(id => PostTitle(id).Contains(q, StringComparison.CurrentCultureIgnoreCase)) ||
+            m.CategoryIds.Any(id => CategoryName(id).Contains(q, StringComparison.CurrentCultureIgnoreCase)));
+    }
+
+    private string PostTitle(int id) => postTitles.TryGetValue(id, out var t) ? t : $"#{id}";
+    private string CategoryName(int id) => categoryPaths.TryGetValue(id, out var n) ? n : $"#{id}";
+    private string ClassName(int id) => classes.FirstOrDefault(c => c.Id == id)?.Name ?? $"#{id}";
+
+    private void StartCreate()
+    {
+        editingId = null;
+        editing = new EditModel { OrderIndex = materials.Count == 0 ? 0 : materials.Max(m => m.OrderIndex) + 1 };
+        message = null;
+    }
+
+    private void StartEdit(StudyMaterialDto m)
+    {
+        editingId = m.Id;
+        editing = new EditModel
+        {
+            Title = m.Title,
+            Url = m.Url,
+            Description = m.Description,
+            Visibility = m.Visibility,
+            OrderIndex = m.OrderIndex,
+            PostIds = [.. m.PostIds],
+            CategoryIds = [.. m.CategoryIds],
+            ClassIds = [.. m.ClassIds]
+        };
+        message = null;
+    }
+
+    private void CancelEdit()
+    {
+        editing = null;
+        editingId = null;
+    }
+
+    private void ToggleClass(int classId, bool on)
+    {
+        if (editing == null) return;
+        editing.ClassIds.Remove(classId);
+        if (on) editing.ClassIds.Add(classId);
+    }
+
+    private async Task Save()
+    {
+        if (editing == null) return;
+        if (string.IsNullOrWhiteSpace(editing.Title))
+        {
+            Show("Vyplň název.", true);
+            return;
+        }
+        if (!StudyMaterialService.IsValidUrl(editing.Url))
+        {
+            Show("Odkaz musí být adresa začínající http:// nebo https://.", true);
+            return;
+        }
+
+        var request = new SaveStudyMaterialRequest(editing.Title, editing.Description, editing.Url, editing.Visibility,
+            editing.OrderIndex, editing.PostIds, editing.CategoryIds, editing.ClassIds);
+        busy = true;
+        try
+        {
+            if (editingId is int id)
+            {
+                var ok = await MaterialService.UpdateAsync(id, request);
+                Show(ok ? "Materiál uložen." : "Materiál nebyl nalezen.", !ok);
+            }
+            else
+            {
+                await MaterialService.CreateAsync(request);
+                Show("Materiál přidán.", false);
+            }
+            if (editing.PostIds.Count == 0 && editing.CategoryIds.Count == 0)
+                message += " Pozor: není přiřazený k žádnému článku ani kategorii, takže se zatím nikde nezobrazí.";
+            editing = null;
+            editingId = null;
+            materials = await MaterialService.GetAllAsync();
+        }
+        catch (ArgumentException ex)
+        {
+            Show(ex.Message, true);
+        }
+        catch (Exception ex)
+        {
+            Show($"Chyba: {ex.Message}", true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Delete(StudyMaterialDto m)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Opravdu smazat materiál „{m.Title}“?")) return;
+        busy = true;
+        try
+        {
+            var ok = await MaterialService.DeleteAsync(m.Id);
+            Show(ok ? $"Materiál {m.Title} smazán." : "Materiál nebyl nalezen.", !ok);
+            if (editingId == m.Id) CancelEdit();
+            materials = await MaterialService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Show($"Chyba: {ex.Message}", true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Show(string text, bool isError)
+    {
+        message = text;
+        messageIsError = isError;
+    }
+
+    // Categories in tree order; the label is the full path ("Matematika > Geometrie") so a parent's name finds its children too.
+    private static List<SearchableMultiSelect.Item> BuildCategoryItems(List<CategoryResponse> all)
+    {
+        var items = new List<SearchableMultiSelect.Item>();
+        var byParent = all.ToLookup(c => c.ParentId);
+        var known = all.Select(c => c.Id).ToHashSet();
+
+        void Walk(CategoryResponse c, string path, int depth)
+        {
+            if (items.Any(i => i.Id == c.Id)) return; // guard against cycles
+            var label = path.Length == 0 ? c.Name : $"{path} > {c.Name}";
+            items.Add(new SearchableMultiSelect.Item(c.Id, label, depth));
+            foreach (var child in byParent[c.Id].OrderBy(x => x.Name))
+                Walk(child, label, depth + 1);
+        }
+
+        foreach (var root in all.Where(c => c.ParentId == null || !known.Contains(c.ParentId.Value)).OrderBy(c => c.Name))
+            Walk(root, "", 0);
+        return items;
+    }
+}
