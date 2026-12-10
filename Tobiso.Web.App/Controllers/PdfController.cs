@@ -18,12 +18,15 @@ public class PdfController : ControllerBase
     private readonly IPdfService _pdfService;
     private readonly IPostService _postService;
     private readonly IAiService _aiService;
+    private readonly Tobiso.Web.App.Services.IAiUsageGuard _usageGuard;
 
-    public PdfController(IPdfService pdfService, IPostService postService, IAiService aiService)
+    public PdfController(IPdfService pdfService, IPostService postService, IAiService aiService,
+        Tobiso.Web.App.Services.IAiUsageGuard usageGuard)
     {
         _pdfService = pdfService;
         _postService = postService;
         _aiService = aiService;
+        _usageGuard = usageGuard;
     }
 
     // Admin only: renders caller-supplied HTML and downloads every <img src> in it server-side,
@@ -95,6 +98,13 @@ public class PdfController : ControllerBase
     {
         // Sanitise ratio to avoid injection; only allow known values
         if (ratio != "1x1" && ratio != "1x2" && ratio != "2x1" && ratio != "2x2") ratio = "1x1";
+
+        // Cheat-sheet generation calls OpenAI. Gate it through the same global + per-IP AI caps as
+        // /api/ai/* so this anonymous endpoint can't be used to drive OpenAI spend past the daily
+        // budget (the "pdf" rate limiter alone allows far more calls than the AI circuit breaker).
+        var aiDecision = await _usageGuard.TryConsumeAsync(User, anonymousKey: "pdf-cheatsheet");
+        if (!aiDecision.Allowed)
+            return StatusCode(429, new { message = aiDecision.DeniedMessage ?? "Denní limit AI dotazů byl vyčerpán." });
 
         var post = await _postService.GetById(id);
         if (post == null) return NotFound();

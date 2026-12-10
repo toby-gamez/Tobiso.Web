@@ -128,6 +128,8 @@ services.AddCascadingAuthenticationState();
 services.AddScoped<AuthenticationStateProvider, AdminRevalidatingAuthStateProvider>();
 
 services.AddRazorComponents().AddInteractiveServerComponents();
+// Antiforgery cookie must only travel over HTTPS (see Tobiso.Web.App/Program.cs for the reason).
+services.AddAntiforgery(options => options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
 services.AddScoped<ICategoryService, CategoryService>();
 services
     .AddControllers()

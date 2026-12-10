@@ -171,6 +171,10 @@ services.AddRateLimiter(options =>
 });
 
 services.AddRazorComponents().AddInteractiveServerComponents();
+// Antiforgery cookie must only travel over HTTPS. Behind the production reverse proxy the app can
+// see the request scheme as http (forwarded headers are not trusted), which would otherwise leave
+// the default SameAsRequest policy emitting the cookie without Secure.
+services.AddAntiforgery(options => options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
 services.AddCascadingAuthenticationState();
 // The circuit's user comes from the HttpOnly session cookie; this re-checks it every minute so a
 // revoked or expired session also ends in already-open tabs.
