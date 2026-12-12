@@ -431,6 +431,9 @@ public class PdfController : ControllerBase
         {
             try
             {
+                if (Tobiso.Web.App.Services.FractionMath.IsAbbreviation(match.Value))
+                    return match.Value;
+
                 var num = match.Groups[2].Success ? match.Groups[2].Value : match.Groups[3].Value;
                 var den = match.Groups[5].Success ? match.Groups[5].Value : match.Groups[6].Value;
 
