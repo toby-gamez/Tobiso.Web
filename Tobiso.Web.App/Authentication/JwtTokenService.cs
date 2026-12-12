@@ -44,7 +44,7 @@ public class JwtTokenService
         return CreateToken(secret, user.Id.ToString(), user.DisplayName, issuer, audience, expiry, extraClaims: extra);
     }
 
-    public string? GenerateToken(string username, string password, string? clientIp = null)
+    public string? GenerateToken(string username, string password, string? clientIp = null, string? totp = null)
     {
         if (AdminLoginThrottle.IsLockedOut(clientIp))
         {
@@ -60,6 +60,19 @@ public class JwtTokenService
             _config["Auth:Basic:PasswordHash"],
             _config["Auth:Basic:Password"],
             allowPlaintext: _environment.IsDevelopment());
+
+        // Optional second factor. Enforced only when a TOTP secret is configured, so existing
+        // deployments are unaffected until they opt in via Auth:Basic:TotpSecret. A wrong or
+        // missing code counts as a failed attempt for lockout purposes.
+        if (valid)
+        {
+            var totpSecret = _config["Auth:Basic:TotpSecret"];
+            if (!string.IsNullOrWhiteSpace(totpSecret) && !TotpValidator.Verify(totpSecret, totp))
+            {
+                valid = false;
+                _logger.LogWarning("JWT login failed - invalid or missing TOTP code from {Ip}", clientIp);
+            }
+        }
 
         if (!valid)
         {
@@ -129,4 +142,4 @@ public class JwtTokenService
     }
 }
 
-public record LoginRequest(string Username, string Password);
+public record LoginRequest(string Username, string Password, string? Totp = null);

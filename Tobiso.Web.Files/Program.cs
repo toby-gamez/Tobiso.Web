@@ -7,6 +7,8 @@ using Tobiso.Web.Shared.DTOs;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+// HSTS for the file host (it previously sent none). No includeSubDomains/preload - owner's call.
+builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddAuthentication("Basic")
@@ -79,6 +81,13 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     await next();
 });
+
+// Tell browsers to stick to HTTPS for this host. (No X-Frame-Options here on purpose: the main
+// site embeds PDFs/images from this host, and DENY/SAMEORIGIN would block that.)
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 
 // CORS must run before UseStaticFiles: the static files middleware short-circuits the
 // pipeline once it serves a file, so registering UseCors after it (as before) meant

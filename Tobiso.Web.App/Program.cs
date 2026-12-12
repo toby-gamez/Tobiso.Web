@@ -171,6 +171,13 @@ services.AddRateLimiter(options =>
 });
 
 services.AddRazorComponents().AddInteractiveServerComponents();
+// Antiforgery cookie must only travel over HTTPS. Behind the production reverse proxy the app can
+// see the request scheme as http (forwarded headers are not trusted), which would otherwise leave
+// the default SameAsRequest policy emitting the cookie without Secure.
+services.AddAntiforgery(options => options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+// HSTS: a year instead of the framework's 30-day default. includeSubDomains/preload are left off
+// on purpose - they affect every subdomain (and preload is hard to undo), so that's the owner's call.
+services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 services.AddCascadingAuthenticationState();
 // The circuit's user comes from the HttpOnly session cookie; this re-checks it every minute so a
 // revoked or expired session also ends in already-open tabs.
