@@ -48,7 +48,7 @@ public class AuthController : ControllerBase
         try
         {
             var token = _jwtService.GenerateToken(request.Username, request.Password,
-                HttpContext.Connection.RemoteIpAddress?.ToString());
+                HttpContext.Connection.RemoteIpAddress?.ToString(), request.Totp);
             if (token == null)
                 return Unauthorized(new { message = "Invalid username or password." });
 
