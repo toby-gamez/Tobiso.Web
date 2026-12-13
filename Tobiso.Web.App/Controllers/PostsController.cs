@@ -170,7 +170,11 @@ public class PostsController : ControllerBase
 
         var root = Path.GetFullPath(_env.ContentRootPath);
         var target = Path.GetFullPath(directory);
-        if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        // Compare on a separator boundary so a sibling like "<root>-secrets" can't pass the prefix
+        // check; the content root itself is still allowed.
+        var rootWithSep = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        if (!string.Equals(target, root, StringComparison.OrdinalIgnoreCase)
+            && !target.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
             return BadRequest("Cesta musí být pod adresářem aplikace.");
 
         if (!Directory.Exists(target))

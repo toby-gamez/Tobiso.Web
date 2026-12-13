@@ -36,7 +36,7 @@ public class AuthController(
         string? token;
         try
         {
-            token = await RequestJwtTokenAsync(request.Username, request.Password);
+            token = await RequestJwtTokenAsync(request.Username, request.Password, request.Totp);
         }
         catch (Exception ex)
         {
@@ -64,7 +64,7 @@ public class AuthController(
     }
 
     // Calls POST /api/auth/login on the main app. Returns null on invalid credentials.
-    private async Task<string?> RequestJwtTokenAsync(string username, string password)
+    private async Task<string?> RequestJwtTokenAsync(string username, string password, string? totp)
     {
         var baseAddress = configuration["Api:BaseAddress"];
         if (string.IsNullOrEmpty(baseAddress))
@@ -76,7 +76,7 @@ public class AuthController(
             handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
 
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(baseAddress) };
-        var payload = JsonSerializer.Serialize(new { username, password });
+        var payload = JsonSerializer.Serialize(new { username, password, totp });
         var response = await httpClient.PostAsync("/api/auth/login",
             new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
 
@@ -89,4 +89,4 @@ public class AuthController(
     }
 }
 
-public record AdminLoginRequest(string Username, string Password);
+public record AdminLoginRequest(string Username, string Password, string? Totp = null);

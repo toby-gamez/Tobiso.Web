@@ -128,6 +128,10 @@ services.AddCascadingAuthenticationState();
 services.AddScoped<AuthenticationStateProvider, AdminRevalidatingAuthStateProvider>();
 
 services.AddRazorComponents().AddInteractiveServerComponents();
+// Antiforgery cookie must only travel over HTTPS (see Tobiso.Web.App/Program.cs for the reason).
+services.AddAntiforgery(options => options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+// HSTS: a year instead of the framework's 30-day default (see Tobiso.Web.App/Program.cs).
+services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 services.AddScoped<ICategoryService, CategoryService>();
 services
     .AddControllers()

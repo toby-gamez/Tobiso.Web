@@ -90,7 +90,7 @@ public class FilesController : ControllerBase
             if (ext == ".svg")
             {
                 await using var uploadStream = file.OpenReadStream();
-                if (!SvgSanitizer.TrySanitize(uploadStream, out var sanitized, out var sanitizeError))
+                if (!Tobiso.Web.Files.Security.SvgSanitizer.TrySanitize(uploadStream, out var sanitized, out var sanitizeError))
                 {
                     return BadRequest(new { error = sanitizeError });
                 }
