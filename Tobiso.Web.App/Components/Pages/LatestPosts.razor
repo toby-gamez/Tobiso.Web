@@ -127,8 +127,9 @@
     private string CategoryPath(int? id) => id.HasValue && _categoryPaths.TryGetValue(id.Value, out var p) ? p : "";
 
     private static DateTime LastUpdated(PostSummaryResponse post)
-        => new[] { post.LastEdit, post.LastFix, post.CreatedAt }
-            .Max()!.Value;
+        // Ordered by last edit (new content); fixes of typos don't move a post.
+        // Falls back to the last fix, then creation, when there is no edit.
+        => post.LastEdit ?? post.LastFix ?? post.CreatedAt;
 
     private static string FormatDate(DateTime dt) => dt.ToString("d. M. yyyy");
 }
