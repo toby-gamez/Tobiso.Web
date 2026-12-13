@@ -75,7 +75,7 @@
                                 <span class="grade-chip">@g</span>
                             }
                         </span>
-                        <span class="post-row-date" data-utc-date="@LocalDate.ToUtcAttribute(LastUpdated(post))">@FormatDate(LastUpdated(post))</span>
+                        <span class="post-row-date" data-utc-date="@LocalDate.ToUtcAttribute(LastEdited(post))">@FormatDate(LastEdited(post))</span>
                     </span>
                 </a>
             }
@@ -244,7 +244,7 @@
                 .OrderBy(p => IsSorted ? p.SortOrder ?? int.MaxValue : 0)
                 .ThenByDescending(LastUpdated)];
 
-            // Notebook view: every post in this category and all nested ones, ordered like "Nejnovější".
+            // Notebook view: every post in this category and all nested ones, ordered by last edit only (fixes are ignored).
             var moreIds = _allCategories.Where(c => IsMore(c.Name)).Select(c => c.Id).ToHashSet();
             var scope = new HashSet<int> { CategoryId.Value };
             var queue = new Queue<int>([CategoryId.Value]);
@@ -256,7 +256,7 @@
             }
             _notebookPosts = [.. _allPosts
                 .Where(p => p.CategoryId.HasValue && scope.Contains(p.CategoryId.Value))
-                .OrderByDescending(LastUpdated)];
+                .OrderByDescending(LastEdited)];
         }
         else
         {
@@ -327,6 +327,9 @@
     private static DateTime LastUpdated(PostSummaryResponse post)
         => new[] { post.LastEdit, post.LastFix, post.CreatedAt }
             .Max()!.Value;
+
+    private static DateTime LastEdited(PostSummaryResponse post)
+        => post.LastEdit ?? post.CreatedAt;
 
     private static string FormatDate(DateTime dt) => dt.ToString("d. M. yyyy");
 }
