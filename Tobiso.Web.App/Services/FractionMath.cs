@@ -62,7 +62,8 @@ public static class FractionMath
                     var num = match.Groups["num"].Value;
                     var den = match.Groups["den"].Value;
 
-                    if (IsPlainWord(num) || IsPlainWord(den)) return match.Value;
+                    if (IsPlainWord(num) || IsPlainWord(den) || IsAbbreviation(match.Value))
+                        return match.Value;
 
                     var math = $"\\frac{{{ToLatex(num)}}}{{{ToLatex(den)}}}";
                     return $"<span class='math-inline' data-math=\"{WebUtility.HtmlEncode(math)}\"></span>";
@@ -88,6 +89,27 @@ public static class FractionMath
     private static bool IsPlainWord(string side) =>
         string.Equals(side, "ano", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(side, "ne", StringComparison.OrdinalIgnoreCase);
+
+    // Slash abbreviations that look like a single-letter fraction but are not one ("I/O" = vstup/výstup).
+    // Matched case-sensitively on the unbraced form, so math like "a/d" still renders and the author
+    // can force a fraction with braces: "{I}/{O}".
+    private static readonly HashSet<string> Abbreviations = new(StringComparer.Ordinal)
+    {
+        "I/O", // input/output, vstup/výstup
+        "A/D", // analog/digital (A/D převodník)
+        "D/A", // digital/analog
+        "N/A", // not available
+        "R/W", // read/write
+        "Y/N", // yes/no
+        "A/V", // audio/video
+        "P/N", // part number
+        "S/N", // serial number
+    };
+
+    /// <summary>True when <paramref name="text"/> (e.g. "I/O" or "I / O") is a known slash abbreviation
+    /// that must stay plain text instead of becoming a fraction.</summary>
+    public static bool IsAbbreviation(string text) =>
+        !string.IsNullOrEmpty(text) && Abbreviations.Contains(string.Concat(text.Where(c => !char.IsWhiteSpace(c))));
 
     // One fraction side -> LaTeX: nested braced fractions, #s#..#s# strikethrough, sub/sup tags.
     private static string ToLatex(string side)
