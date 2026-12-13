@@ -131,7 +131,13 @@ services.AddRazorComponents().AddInteractiveServerComponents();
 // Antiforgery cookie must only travel over HTTPS (see Tobiso.Web.App/Program.cs for the reason).
 services.AddAntiforgery(options => options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
 // HSTS: a year instead of the framework's 30-day default (see Tobiso.Web.App/Program.cs).
-services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
+services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+    // Preload intentionally off: it is hard to undo and needs every subdomain on HTTPS permanently.
+    options.Preload = false;
+});
 services.AddScoped<ICategoryService, CategoryService>();
 services
     .AddControllers()

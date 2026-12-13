@@ -177,7 +177,13 @@ services.AddRazorComponents().AddInteractiveServerComponents();
 services.AddAntiforgery(options => options.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
 // HSTS: a year instead of the framework's 30-day default. includeSubDomains/preload are left off
 // on purpose - they affect every subdomain (and preload is hard to undo), so that's the owner's call.
-services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
+services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+    // Preload intentionally off: it is hard to undo and needs every subdomain on HTTPS permanently.
+    options.Preload = false;
+});
 services.AddCascadingAuthenticationState();
 // The circuit's user comes from the HttpOnly session cookie; this re-checks it every minute so a
 // revoked or expired session also ends in already-open tabs.
