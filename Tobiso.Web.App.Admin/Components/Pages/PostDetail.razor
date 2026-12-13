@@ -89,8 +89,6 @@ else
     private async Task SaveChanges()
     {
         if (post == null) return;
-        DateTime? lastFix = _isFixSelected ? DateTime.UtcNow : null;
-        DateTime? lastEdit = _isFixSelected ? null : DateTime.UtcNow;
 
         try
         {
@@ -106,11 +104,13 @@ else
             if (post.Versions?.Any() == true)
             {
                 var activeVersion = post.Versions.First();
+                // Only bump the timestamp of the chosen type; keep the other one (and IsChecked) intact.
                 await Api.UpdateVersion(activeVersion.Id, new UpdateVersionRequest
                 {
                     Content = activeVersion.Content,
-                    LastFix = lastFix,
-                    LastEdit = lastEdit
+                    LastFix = _isFixSelected ? DateTime.UtcNow : activeVersion.LastFix,
+                    LastEdit = _isFixSelected ? activeVersion.LastEdit : DateTime.UtcNow,
+                    IsChecked = activeVersion.IsChecked
                 });
             }
 
