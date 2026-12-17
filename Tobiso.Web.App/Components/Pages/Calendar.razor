@@ -1306,7 +1306,8 @@
 
             <div class="tt-scroll">
                 @* Days are rows, lesson periods columns - the way Bakaláři show it. *@
-                <div class="tt-grid" style="grid-template-columns: 92px repeat(@Math.Max(slots.Count, 1), minmax(92px, 1fr)); grid-template-rows: auto repeat(@days.Count, minmax(72px, auto));">
+                <div class="tt-grid" style="grid-template-columns: var(--tt-daycol) repeat(@Math.Max(slots.Count, 1), minmax(92px, 1fr)); grid-template-rows: auto repeat(@days.Count, minmax(72px, auto));">
+                    <div class="tt-corner" style="grid-row:1; grid-column:1" aria-hidden="true"></div>
                     @for (var di = 0; di < days.Count; di++)
                     {
                         var d = days[di];

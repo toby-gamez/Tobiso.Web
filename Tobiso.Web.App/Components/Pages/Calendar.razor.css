@@ -432,15 +432,25 @@
 }
 
 .tt-grid {
+    --tt-daycol: 92px;
     display: grid;
     gap: 8px;
     min-width: min-content;
 }
 
+/* Sticky first column: the day labels and the empty corner above them.
+   The shadows paint over the scroller's left padding and the grid gap on the
+   right, so lessons scrolled underneath never peek out around the label. */
+.tt-corner,
 .tt-dayhead {
     position: sticky;
     left: 0;
-    z-index: 1;
+    z-index: 2;
+    background: var(--color-bg);
+    box-shadow: calc(-1 * var(--space-2)) 0 0 var(--color-bg), 8px 0 0 var(--color-bg);
+}
+
+.tt-dayhead {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -635,6 +645,14 @@
 }
 
 .tt-dayoff ::deep svg { width: 22px; height: 22px; }
+
+@media (max-width: 640px) {
+    .tt-grid { --tt-daycol: 64px; gap: 6px; }
+    .tt-corner,
+    .tt-dayhead { box-shadow: calc(-1 * var(--space-2)) 0 0 var(--color-bg), 6px 0 0 var(--color-bg); }
+    .tt-dayname { padding: 5px 8px; font-size: 16px; }
+    .tt-daydate { font-size: 12px; }
+}
 
 /* Legend */
 .tt-legend {
