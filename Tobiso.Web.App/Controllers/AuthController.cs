@@ -47,12 +47,13 @@ public class AuthController : ControllerBase
 
         try
         {
-            var token = _jwtService.GenerateToken(request.Username, request.Password,
-                HttpContext.Connection.RemoteIpAddress?.ToString(), request.Totp);
-            if (token == null)
+            var result = _jwtService.GenerateToken(request.Username, request.Password,
+                HttpContext.Connection.RemoteIpAddress?.ToString(), request.Totp,
+                request.DeviceToken, request.RememberDevice);
+            if (result == null)
                 return Unauthorized(new { message = "Invalid username or password." });
 
-            return Ok(new { token });
+            return Ok(new { token = result.Token, deviceToken = result.DeviceToken });
         }
         catch (InvalidOperationException ex)
         {

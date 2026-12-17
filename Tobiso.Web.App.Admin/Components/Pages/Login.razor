@@ -39,6 +39,13 @@
                            inputmode="numeric" placeholder="123456" />
             </div>
 
+            <div class="field">
+                <label>
+                    <InputCheckbox @bind-Value="loginModel.RememberDevice" />
+                    Remember this device for 30 days
+                </label>
+            </div>
+
             <button type="submit" class="btn btn-primary login-submit" disabled="@isLoggingIn">
                 @if (isLoggingIn)
                 {
@@ -69,6 +76,8 @@
 
         // Optional TOTP second factor; only required when the server has Auth:Basic:TotpSecret set.
         public string? Code { get; set; }
+
+        public bool RememberDevice { get; set; }
     }
 
     private bool _checked;
@@ -94,7 +103,7 @@
         {
             // Posted from the browser so the HttpOnly session cookie is set there.
             var result = await JSRuntime.InvokeAsync<AuthPostResult>("tobisoAuthPost", "/api/auth/session",
-                new { username = loginModel.Username, password = loginModel.Password, totp = loginModel.Code });
+                new { username = loginModel.Username, password = loginModel.Password, totp = loginModel.Code, rememberDevice = loginModel.RememberDevice });
 
             if (result.Status is >= 200 and < 300)
             {

@@ -44,7 +44,8 @@ public class JwtTokenService
         return CreateToken(secret, user.Id.ToString(), user.DisplayName, issuer, audience, expiry, extraClaims: extra);
     }
 
-    public string? GenerateToken(string username, string password, string? clientIp = null, string? totp = null)
+    public LoginResult? GenerateToken(string username, string password, string? clientIp = null, string? totp = null,
+        string? deviceToken = null, bool rememberDevice = false)
     {
         if (AdminLoginThrottle.IsLockedOut(clientIp))
         {
@@ -64,13 +65,28 @@ public class JwtTokenService
         // Optional second factor. Enforced only when a TOTP secret is configured, so existing
         // deployments are unaffected until they opt in via Auth:Basic:TotpSecret. A wrong or
         // missing code counts as a failed attempt for lockout purposes.
+        // A valid trusted-device token (issued after an earlier successful TOTP) stands in for the code.
+        string? newDeviceToken = null;
         if (valid)
         {
             var totpSecret = _config["Auth:Basic:TotpSecret"];
-            if (!string.IsNullOrWhiteSpace(totpSecret) && !TotpValidator.Verify(totpSecret, totp))
+            var jwtSecret = _config["Auth:Jwt:Secret"];
+            if (!string.IsNullOrWhiteSpace(totpSecret))
             {
-                valid = false;
-                _logger.LogWarning("JWT login failed - invalid or missing TOTP code from {Ip}", clientIp);
+                var trusted = !string.IsNullOrWhiteSpace(jwtSecret) &&
+                              TrustedDevice.Verify(deviceToken, username, jwtSecret, totpSecret);
+                if (!trusted)
+                {
+                    if (!TotpValidator.Verify(totpSecret, totp))
+                    {
+                        valid = false;
+                        _logger.LogWarning("JWT login failed - invalid or missing TOTP code from {Ip}", clientIp);
+                    }
+                    else if (rememberDevice && !string.IsNullOrWhiteSpace(jwtSecret))
+                    {
+                        newDeviceToken = TrustedDevice.Create(username, jwtSecret, totpSecret);
+                    }
+                }
             }
         }
 
@@ -94,8 +110,9 @@ public class JwtTokenService
         var expiry   = DateTime.UtcNow.AddHours(
             int.TryParse(_config["Auth:Jwt:ExpiryHours"], out var h) ? h : 24);
 
-        return CreateToken(secret, userId, username ?? string.Empty, issuer, audience, expiry,
+        var jwt = CreateToken(secret, userId, username ?? string.Empty, issuer, audience, expiry,
             extraClaims: new Dictionary<string, string> { ["role"] = AuthPolicies.AdminRole });
+        return new LoginResult(jwt, newDeviceToken);
     }
 
     private string CreateToken(string secret, string userId, string username,
@@ -142,4 +159,7 @@ public class JwtTokenService
     }
 }
 
-public record LoginRequest(string Username, string Password, string? Totp = null);
+public record LoginRequest(string Username, string Password, string? Totp = null,
+    string? DeviceToken = null, bool RememberDevice = false);
+
+public record LoginResult(string Token, string? DeviceToken);

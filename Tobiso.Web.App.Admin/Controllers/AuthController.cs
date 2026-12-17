@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
 using Tobiso.Api.Authentication;
+using Tobiso.Web.Shared.Security;
 
 namespace Tobiso.Web.App.Admin.Controllers;
 
@@ -16,6 +17,8 @@ public class AuthController(
     IOptionsMonitor<ManualJwtAuthOptions> jwtOptions,
     ILogger<AuthController> logger) : ControllerBase
 {
+    private const string TrustedDeviceCookie = "tobiso_admin_device";
+
     [HttpGet("verify")]
     [Authorize(AuthenticationSchemes = BasicAuthConstants.Scheme)]
     public IActionResult VerifyCredentials()
@@ -33,10 +36,12 @@ public class AuthController(
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
             return BadRequest(new { message = "Username and password are required." });
 
-        string? token;
+        (string Token, string? DeviceToken)? login;
         try
         {
-            token = await RequestJwtTokenAsync(request.Username, request.Password, request.Totp);
+            Request.Cookies.TryGetValue(TrustedDeviceCookie, out var deviceToken);
+            login = await RequestJwtTokenAsync(request.Username, request.Password, request.Totp,
+                deviceToken, request.RememberDevice);
         }
         catch (Exception ex)
         {
@@ -44,14 +49,18 @@ public class AuthController(
             return StatusCode(503, new { message = "Login is temporarily unavailable." });
         }
 
-        if (token == null)
+        if (login is not { } result)
             return Unauthorized(new { message = "Invalid username or password." });
+        var token = result.Token;
 
         var principal = ManualJwtAuthHandler.ValidateToken(token, jwtOptions.Get("Bearer"));
         if (!AuthPolicies.IsAdmin(principal) || SessionCookies.GetExpiry(principal) is not { } expiry)
             return Unauthorized(new { message = "Invalid username or password." });
 
         SessionCookies.Append(Response, SessionCookies.Admin, token, expiry);
+        if (result.DeviceToken != null)
+            SessionCookies.Append(Response, TrustedDeviceCookie, result.DeviceToken,
+                DateTimeOffset.UtcNow.Add(TrustedDevice.Lifetime));
         return Ok(new { });
     }
 
@@ -64,7 +73,8 @@ public class AuthController(
     }
 
     // Calls POST /api/auth/login on the main app. Returns null on invalid credentials.
-    private async Task<string?> RequestJwtTokenAsync(string username, string password, string? totp)
+    private async Task<(string Token, string? DeviceToken)?> RequestJwtTokenAsync(
+        string username, string password, string? totp, string? deviceToken, bool rememberDevice)
     {
         var baseAddress = configuration["Api:BaseAddress"];
         if (string.IsNullOrEmpty(baseAddress))
@@ -76,7 +86,7 @@ public class AuthController(
             handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
 
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(baseAddress) };
-        var payload = JsonSerializer.Serialize(new { username, password, totp });
+        var payload = JsonSerializer.Serialize(new { username, password, totp, deviceToken, rememberDevice });
         var response = await httpClient.PostAsync("/api/auth/login",
             new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
 
@@ -85,8 +95,12 @@ public class AuthController(
         response.EnsureSuccessStatusCode();
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return doc.RootElement.TryGetProperty("token", out var tokenProp) ? tokenProp.GetString() : null;
+        if (!doc.RootElement.TryGetProperty("token", out var tokenProp) || tokenProp.GetString() is not { } jwt)
+            return null;
+        var device = doc.RootElement.TryGetProperty("deviceToken", out var d) && d.ValueKind == JsonValueKind.String
+            ? d.GetString() : null;
+        return (jwt, device);
     }
 }
 
-public record AdminLoginRequest(string Username, string Password, string? Totp = null);
+public record AdminLoginRequest(string Username, string Password, string? Totp = null, bool RememberDevice = false);
