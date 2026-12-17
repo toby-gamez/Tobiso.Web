@@ -1075,7 +1075,37 @@
     }
 
     private List<EventResponse> EventsDuring(DateTime start, DateTime end) =>
-        [.. _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && Overlaps(e, start, end)).OrderBy(e => e.StartDate)];
+        [.. _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && Overlaps(e, start, end) && VisibleEvent(e)).OrderBy(e => e.StartDate)];
+
+    // ---- Události skupin ----
+    // A group event ("Skupina 1") maps onto the timetable's group code ("1"). Once the student picked group 2,
+    // group 1's events leave the timetable; with no group picked, each sits on its own group's lesson.
+
+    private string? EventGroupCode(EventResponse e) =>
+        string.IsNullOrWhiteSpace(e.GroupName) ? null
+            : _ttFamilies.SelectMany(f => f.Groups).FirstOrDefault(o => SameGroup(e.GroupName, o))?.Code;
+
+    private bool VisibleEvent(EventResponse e) =>
+        EventGroupCode(e) is not { } c || _ttMyGroups.Contains(c)
+            || !_ttFamilyOf.TryGetValue(c, out var f) || !f.Groups.Any(o => _ttMyGroups.Contains(o.Code));
+
+    // A group event belongs in lessons of its group or of the whole class, not in another group's of its family.
+    private bool EventBelongsTo(EventResponse e, TimetableLesson l) =>
+        EventGroupCode(e) is not { } c || l.GroupCodes.Contains(c)
+            || !_ttFamilyOf.TryGetValue(c, out var f) || !l.GroupCodes.Any(code => f.Groups.Any(o => o.Code == code));
+
+    // Splits a period's events among its lesson cards: a group event onto its group's lesson, the rest onto the last.
+    private List<List<EventResponse>> AssignEvents(List<EventResponse> events, List<TimetableLesson> cards)
+    {
+        var res = cards.Select(_ => new List<EventResponse>()).ToList();
+        if (cards.Count == 0) return res;
+        foreach (var e in events)
+        {
+            var i = EventGroupCode(e) is { } c ? cards.FindIndex(l => l.GroupCodes.Contains(c)) : -1;
+            res[i >= 0 ? i : cards.Count - 1].Add(e);
+        }
+        return res;
+    }
 
     // One event over several neighbouring periods (e.g. a test over a double lesson) is drawn once across them
     // instead of once per lesson; each such event gets a lane so overlapping ones stack.
@@ -1085,7 +1115,7 @@
     {
         var spans = new List<EventSpan>();
         var laneEnds = new List<int>();
-        foreach (var e in _events.Where(e => e.Type != EventType.DayOff && IsTimed(e)).OrderBy(e => e.StartDate))
+        foreach (var e in _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && VisibleEvent(e)).OrderBy(e => e.StartDate))
         {
             var hit = Enumerable.Range(0, slots.Count)
                 .Where(i => Overlaps(e, day + slots[i].Begin, day + slots[i].End)).ToList();
@@ -1313,7 +1343,7 @@
                         var d = days[di];
                         // The permanent timetable's dates are nominal: weekday only, no events.
                         var dayEvents = _tt.IsPermanent ? [] : EventsOn(d.Date)
-                            .Where(e => e.Type != EventType.DayOff &&
+                            .Where(e => e.Type != EventType.DayOff && VisibleEvent(e) &&
                                         !(IsTimed(e) && slots.Any(sl => Overlaps(e, d.Date + sl.Begin, d.Date + sl.End))))
                             .ToList();
                         <div class="tt-dayhead" style="grid-row:@(di + 2); grid-column:1">
@@ -1369,18 +1399,20 @@
                                 @if (active.Count > 0)
                                 {
                                     // What was cancelled here is shown on the lesson that took its place.
+                                    var cardEvents = AssignEvents(slotEvents, active);
                                     for (var ai = 0; ai < active.Count; ai++)
                                     {
                                         var lastActive = ai == active.Count - 1;
-                                        @LessonCard(active[ai], lastActive ? gone : [], lastActive ? slotEvents : null, lastActive ? lanes : 0)
+                                        @LessonCard(active[ai], lastActive ? gone : [], cardEvents[ai], lastActive ? lanes : 0)
                                     }
                                 }
                                 else if (gone.Count > 0)
                                 {
+                                    var cardEvents = AssignEvents(slotEvents, gone);
                                     for (var gi = 0; gi < gone.Count; gi++)
                                     {
                                         var lastGone = gi == gone.Count - 1;
-                                        @LessonCard(gone[gi], [], lastGone ? slotEvents : null, lastGone ? lanes : 0)
+                                        @LessonCard(gone[gi], [], cardEvents[gi], lastGone ? lanes : 0)
                                     }
                                 }
                                 else if (slotEvents.Count > 0 || lanes > 0)
@@ -1435,7 +1467,7 @@
                         @if (sel.Group != null) { <dt>Skupina</dt><dd>@(sel.GroupFullName ?? sel.Group)</dd> }
                         @if (sel.Theme != null) { <dt>Téma</dt><dd>@sel.Theme</dd> }
                     </dl>
-                    @if (!_tt.IsPermanent && EventsDuring(sel.Start, sel.End) is { Count: > 0 } selEvents)
+                    @if (!_tt.IsPermanent && EventsDuring(sel.Start, sel.End).Where(e => EventBelongsTo(e, sel)).ToList() is { Count: > 0 } selEvents)
                     {
                         <div class="calendar-upcoming tt-detail-events">
                             @foreach (var e in selEvents)
