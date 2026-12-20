@@ -1013,6 +1013,9 @@
     private static List<TimetableSlot> Slots(TimetableWeekData data, List<TimetableLesson> lessons)
     {
         var starts = lessons.Select(l => l.Start.TimeOfDay).ToHashSet();
+        // Periods taken by a school event get their column even when no lesson is left in them.
+        var events = data.Days.SelectMany(d => d.Events).ToList();
+        starts.UnionWith(data.Hours.Where(h => events.Any(e => e.Start.TimeOfDay < h.End && e.End.TimeOfDay > h.Begin)).Select(h => h.Begin));
         if (starts.Count == 0) return [];
         var (min, max) = (starts.Min(), starts.Max());
         var slots = data.Hours.Where(h => h.Begin >= min && h.Begin <= max)
@@ -1109,25 +1112,56 @@
 
     // One event over several neighbouring periods (e.g. a test over a double lesson) is drawn once across them
     // instead of once per lesson; each such event gets a lane so overlapping ones stack.
-    private sealed record EventSpan(EventResponse Event, int First, int Count, int Lane);
+    // School events from Bakaláři use the same lanes, even when they cover a single period.
+    private sealed record EventSpan(EventResponse? Event, TimetableDayEvent? School, int First, int Count, int Lane);
 
-    private List<EventSpan> EventSpans(DateTime day, List<TimetableSlot> slots)
+    private List<EventSpan> EventSpans(TimetableDay day, List<TimetableSlot> slots)
     {
         var spans = new List<EventSpan>();
         var laneEnds = new List<int>();
-        foreach (var e in _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && VisibleEvent(e)).OrderBy(e => e.StartDate))
+        void Add(EventResponse? e, TimetableDayEvent? school, List<int> hit)
         {
-            var hit = Enumerable.Range(0, slots.Count)
-                .Where(i => Overlaps(e, day + slots[i].Begin, day + slots[i].End)).ToList();
-            if (hit.Count < 2) continue;
             var (first, last) = (hit[0], hit[^1]);
             var lane = laneEnds.FindIndex(end => end < first);
             if (lane < 0) { lane = laneEnds.Count; laneEnds.Add(last); }
             else laneEnds[lane] = last;
-            spans.Add(new EventSpan(e, first, last - first + 1, lane));
+            spans.Add(new EventSpan(e, school, first, last - first + 1, lane));
+        }
+
+        foreach (var s in day.Events)
+        {
+            var hit = Enumerable.Range(0, slots.Count).Where(i => InSlot(s, slots[i])).ToList();
+            if (hit.Count > 0) Add(null, s, hit);
+        }
+        foreach (var e in _events.Where(e => e.Type != EventType.DayOff && IsTimed(e) && VisibleEvent(e)).OrderBy(e => e.StartDate))
+        {
+            var hit = Enumerable.Range(0, slots.Count)
+                .Where(i => Overlaps(e, day.Date + slots[i].Begin, day.Date + slots[i].End)).ToList();
+            if (hit.Count >= 2) Add(e, null, hit);
         }
         return spans;
     }
+
+    private static bool HiddenByEvent(TimetableDay day, TimetableLesson l) =>
+        IsGone(l) && day.Events.Any(e => e.Start < l.End && e.End > l.Start);
+
+    private static bool InSlot(TimetableDayEvent e, TimetableSlot slot) =>
+        e.Start.TimeOfDay < slot.End && e.End.TimeOfDay > slot.Begin;
+
+    private static string SchoolEventTime(TimetableDayEvent e) => $"{e.Start:H:mm}–{e.End:H:mm}";
+
+    private const string SchoolEventColor = "var(--color-accent-2-700)";
+
+    private RenderFragment SchoolEventTip(TimetableDayEvent e) => __builder =>
+    {
+        <span class="ev-tip-src" hidden>
+            <span class="ev-tip-head"><span class="ev-tip-dot"></span>@e.Name</span>
+            <span class="ev-tip-meta">
+                <span class="ev-tip-chip ev-tip-type"><i data-lucide="school"></i> Školní akce</span>
+                <span class="ev-tip-chip"><i data-lucide="clock"></i> @SchoolEventTime(e)</span>
+            </span>
+        </span>
+    };
 
     // Empty chips that keep room at the bottom of a period for the spanning events drawn over it.
     private static RenderFragment SpanSpacers(int lanes) => __builder =>
@@ -1330,9 +1364,11 @@
         else if (_tt != null)
         {
             var days = ShownDays(_tt);
-            var visible = _tt.Lessons.Where(Visible).ToList();
+            // Lessons cancelled because of a school event are left out; the event stands there instead.
+            var visible = days.SelectMany(d => d.Lessons.Where(l => Visible(l) && !HiddenByEvent(d, l))).ToList();
             var slots = Slots(_tt, visible);
             var changes = visible.Where(l => l.Change != TimetableChange.None).ToList();
+            var schoolEvents = days.SelectMany(d => d.Events).ToList();
 
             <div class="tt-scroll">
                 @* Days are rows, lesson periods columns - the way Bakaláři show it. *@
@@ -1354,6 +1390,10 @@
                                     <span class="tt-daydate">@d.Date.ToString("d. M.")</span>
                                 }
                             </span>
+                            @foreach (var s in d.Events.Where(s => !slots.Any(sl => InSlot(s, sl))))
+                            {
+                                <span class="tt-dayevent tt-school" data-ev-tip="@SchoolEventColor" tabindex="0">@s.Name@SchoolEventTip(s)</span>
+                            }
                             @foreach (var e in dayEvents.Take(2))
                             {
                                 <span class="tt-dayevent" data-ev-tip="@e.Color" tabindex="0" style="background:color-mix(in srgb, @e.Color 18%, transparent); color:color-mix(in srgb, @e.Color 70%, black)">@e.Title@EventTip(e)</span>
@@ -1384,13 +1424,28 @@
                             </div>
                             continue;
                         }
-                        var spans = _tt.IsPermanent ? [] : EventSpans(d.Date, slots);
+                        var spans = _tt.IsPermanent ? [] : EventSpans(d, slots);
+                        // A school event with no lesson or calendar event left under it is drawn like a holiday.
+                        var blocks = spans.Where(sp => sp.School != null
+                            && !visible.Any(l => l.Start.Date == d.Date && !IsGone(l)
+                                && slots.Skip(sp.First).Take(sp.Count).Any(sl => sl.Begin == l.Start.TimeOfDay))
+                            && !EventsDuring(d.Date + slots[sp.First].Begin, d.Date + slots[sp.First + sp.Count - 1].End).Any()
+                            && !spans.Any(o => o != sp && o.First < sp.First + sp.Count && sp.First < o.First + o.Count)).ToList();
+                        spans = spans.Except(blocks).ToList();
                         for (var si = 0; si < slots.Count; si++)
                         {
+                            if (blocks.FirstOrDefault(b => b.First == si) is { School: { } off } block)
+                            {
+                                <div class="tt-dayoff" data-ev-tip="@SchoolEventColor" tabindex="0" style="grid-row:@(di + 2); grid-column:@(si + 2) / span @block.Count">
+                                    <i data-lucide="school"></i> <span>@off.Name</span>@SchoolEventTip(off)
+                                </div>
+                                si += block.Count - 1;
+                                continue;
+                            }
                             var slot = slots[si];
                             var covering = spans.Where(sp => sp.First <= si && si < sp.First + sp.Count).ToList();
                             var lanes = covering.Count == 0 ? 0 : covering.Max(sp => sp.Lane) + 1;
-                            var inSlot = d.Lessons.Where(l => l.Start.TimeOfDay == slot.Begin && Visible(l)).ToList();
+                            var inSlot = d.Lessons.Where(l => l.Start.TimeOfDay == slot.Begin && Visible(l) && !HiddenByEvent(d, l)).ToList();
                             var active = inSlot.Where(l => !IsGone(l)).ToList();
                             var gone = inSlot.Where(IsGone).ToList();
                             var slotEvents = _tt.IsPermanent ? [] : EventsDuring(d.Date + slot.Begin, d.Date + slot.End)
@@ -1423,7 +1478,15 @@
                         }
                         foreach (var sp in spans)
                         {
-                            var e = sp.Event;
+                            if (sp.School is { } school)
+                            {
+                                <span class="tt-event tt-event-span tt-school" data-ev-tip="@SchoolEventColor" tabindex="0" aria-label="@school.Name"
+                                      style="grid-row:@(di + 2); grid-column:@(sp.First + 2) / span @sp.Count; --tt-lane:@sp.Lane">
+                                    <i data-lucide="school"></i><span class="tt-event-title">@school.Name</span>@SchoolEventTip(school)
+                                </span>
+                                continue;
+                            }
+                            var e = sp.Event!;
                             <span class="tt-event tt-event-span" data-ev-tip="@e.Color" tabindex="0" aria-label="@e.Title"
                                   style="grid-row:@(di + 2); grid-column:@(sp.First + 2) / span @sp.Count; --tt-lane:@sp.Lane; background:color-mix(in srgb, @e.Color 20%, var(--color-bg)); color:color-mix(in srgb, @e.Color 70%, black)">
                                 <span class="calendar-dot" style="background:@e.Color"></span><span class="tt-event-title">@e.Title</span>@EventTip(e)
@@ -1446,6 +1509,7 @@
                 <span><span class="tt-swatch tt-subst"></span> Suplování</span>
                 <span><span class="tt-swatch tt-added"></span> Přesun / výměna</span>
                 <span><span class="tt-swatch tt-gone"></span> Odpadá</span>
+                <span><span class="tt-swatch tt-school"></span> Školní akce</span>
             </div>
             }
 
@@ -1482,13 +1546,25 @@
             {
             <div>
                 <h2>Změny v rozvrhu</h2>
-                @if (changes.Count == 0)
+                @if (changes.Count == 0 && schoolEvents.Count == 0)
                 {
                     <p class="tt-note">Tento týden žádné změny.</p>
                 }
                 else
                 {
                     <ul class="tt-changes">
+                        @foreach (var s in schoolEvents)
+                        {
+                            <li>
+                                <div class="soft tt-change-row tt-change-static">
+                                    <span class="tt-change-icon tt-school"><i data-lucide="school"></i></span>
+                                    <span class="tt-change-body">
+                                        <span class="tt-change-when">@ShortDay(s.Start) · @SchoolEventTime(s)</span>
+                                        <span class="tt-change-text"><strong>Školní akce</strong> <span> — @s.Name</span></span>
+                                    </span>
+                                </div>
+                            </li>
+                        }
                         @foreach (var l in changes)
                         {
                             var lesson = l;

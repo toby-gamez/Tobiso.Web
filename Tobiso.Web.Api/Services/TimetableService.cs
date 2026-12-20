@@ -51,7 +51,10 @@ public record TimetableLesson(
 public record TimetableHour(string Caption, TimeSpan Begin, TimeSpan End);
 
 /// <summary>One school day; <see cref="DayOffName"/> is set when there is no school.</summary>
-public record TimetableDay(DateTime Date, bool DayOff, string? DayOffName, List<TimetableLesson> Lessons);
+public record TimetableDay(DateTime Date, bool DayOff, string? DayOffName, List<TimetableLesson> Lessons, List<TimetableDayEvent> Events);
+
+/// <summary>A school event the class attends instead of (or besides) lessons, e.g. "sportovní akce" 8:00–11:30.</summary>
+public record TimetableDayEvent(string Name, string ShortName, DateTime Start, DateTime End);
 
 /// <summary>A whole week of a class's timetable, as Bakaláři show it.</summary>
 /// <param name="IsPermanent">The permanent (stálý) timetable: days carry only the weekday, dates are nominal.</param>
@@ -227,7 +230,7 @@ public class TimetableService : ITimetableService
 
             if (day.GetProperty("DayOff").GetBoolean())
             {
-                days.Add(new TimetableDay(date, true, Str(day, "DayOffName"), []));
+                days.Add(new TimetableDay(date, true, Str(day, "DayOffName"), [], []));
                 continue;
             }
 
@@ -257,12 +260,31 @@ public class TimetableService : ITimetableService
 
             days.Add(new TimetableDay(date, false, null,
                 lessons.OrderBy(l => l.Start).ThenBy(l => l.Change is TimetableChange.Removed or TimetableChange.Cancelled ? 1 : 0)
-                    .ThenBy(l => l.Group).ThenBy(l => l.Cycle).ToList()));
+                    .ThenBy(l => l.Group).ThenBy(l => l.Cycle).ToList(),
+                ParseDayEvents(day, date)));
         }
 
         days = days.OrderBy(d => d.Date).ToList();
         InferMovedGroups(days);
         return new TimetableWeekData(classCode, hours, days, permanent);
+    }
+
+    // Bakaláři keep class events apart from the lessons, in the day's "Absences".
+    private static List<TimetableDayEvent> ParseDayEvents(JsonElement day, DateTime date)
+    {
+        var events = new List<TimetableDayEvent>();
+        if (!day.TryGetProperty("Absences", out var absences) || absences.ValueKind != JsonValueKind.Array) return events;
+
+        foreach (var a in absences.EnumerateArray())
+        {
+            // Teachers' supervision duty shares the list; it is nothing for a class.
+            if (a.TryGetProperty("IsSupervision", out var s) && s.ValueKind == JsonValueKind.True) continue;
+            if (!TryTime(Str(a, "Begin"), out var begin) || !TryTime(Str(a, "End"), out var end)) continue;
+            var shortName = Str(a, "Caption") ?? "";
+            var name = CollapseSpaces(RemovedInfoFromTooltip(a) ?? shortName);
+            if (name.Length > 0) events.Add(new TimetableDayEvent(name, shortName, date + begin, date + end));
+        }
+        return events.OrderBy(e => e.Start).ToList();
     }
 
     // A lesson moved away carries no group, so a "Přesun na ..." of group 2 would show to group 1 as well.
