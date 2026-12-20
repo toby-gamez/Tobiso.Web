@@ -831,7 +831,8 @@
 
 .tt-detail-events { margin-top: var(--space-3); }
 
-.tt-school { background: var(--color-accent-2-200); color: var(--color-accent-2-800); }
+.tt-school,
+.tt-dayoff.tt-school { background: var(--color-accent-200); color: var(--color-accent-800); }
 .tt-event.tt-school { justify-content: center; }
 .tt-event.tt-school ::deep svg { width: 13px; height: 13px; flex-shrink: 0; }
 .tt-change-static, .tt-change-static:hover { cursor: default; background: var(--color-neutral-100); }

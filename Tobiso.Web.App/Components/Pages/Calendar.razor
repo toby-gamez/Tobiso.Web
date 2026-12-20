@@ -1150,7 +1150,7 @@
 
     private static string SchoolEventTime(TimetableDayEvent e) => $"{e.Start:H:mm}–{e.End:H:mm}";
 
-    private const string SchoolEventColor = "var(--color-accent-2-700)";
+    private const string SchoolEventColor = "var(--color-accent-700)";
 
     private RenderFragment SchoolEventTip(TimetableDayEvent e) => __builder =>
     {
@@ -1436,7 +1436,7 @@
                         {
                             if (blocks.FirstOrDefault(b => b.First == si) is { School: { } off } block)
                             {
-                                <div class="tt-dayoff" data-ev-tip="@SchoolEventColor" tabindex="0" style="grid-row:@(di + 2); grid-column:@(si + 2) / span @block.Count">
+                                <div class="tt-dayoff tt-school" data-ev-tip="@SchoolEventColor" tabindex="0" style="grid-row:@(di + 2); grid-column:@(si + 2) / span @block.Count">
                                     <i data-lucide="school"></i> <span>@off.Name</span>@SchoolEventTip(off)
                                 </div>
                                 si += block.Count - 1;
