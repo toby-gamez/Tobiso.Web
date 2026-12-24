@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 	<ItemGroup>
-		<PackageReference Include="Markdig" Version="1.6.0" />
+		<PackageReference Include="Markdig" Version="1.8.0" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
