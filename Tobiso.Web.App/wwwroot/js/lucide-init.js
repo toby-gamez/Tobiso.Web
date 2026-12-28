@@ -185,10 +185,11 @@ window.initReadingProgress = (dotNetRef, articleSelector) => {
 
         let activeId = null;
         const probe = window.scrollY + 140;
-        article.querySelectorAll('h2[id]').forEach((h) => {
+        const headings = [...article.querySelectorAll('h2[id], .task-box[id]')]
+            .filter((h) => h.matches('h2') || document.querySelector(`.toc-links a[href="#${h.id}"]`));
+        headings.forEach((h) => {
             if (h.offsetTop <= probe) activeId = h.id;
         });
-        const headings = article.querySelectorAll('h2[id]');
         if (!activeId && headings.length > 0) activeId = headings[0].id;
 
         if (activeId !== readingLastActiveId) {

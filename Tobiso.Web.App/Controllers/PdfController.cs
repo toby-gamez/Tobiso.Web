@@ -174,6 +174,8 @@ public class PdfController : ControllerBase
         // pick them up server-side (mirrors client-side MarkdownContent behavior).
         content = ReplaceFractionsInText(content);
 
+        content = Tobiso.Web.Shared.Helpers.TaskBlocks.Transform(content, plain: true);
+
         var html = Markdig.Markdown.ToHtml(content);
 
         // Get all posts for link transformation

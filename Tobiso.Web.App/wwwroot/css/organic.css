@@ -794,6 +794,61 @@ article video {
     color: var(--color-accent-2-900);
 }
 
+/* !!!priklad / !!!otazka: no box, the label, then the text between two rules -
+   half the column for an example, a quarter for a question; all centered */
+.task-box,
+.task-question {
+    margin: var(--space-8) 0 var(--space-6);
+    max-width: 68ch;
+    text-align: center;
+}
+
+.task-box {
+    scroll-margin-top: var(--space-8);
+}
+
+.task-label::after,
+.task-box::after,
+.task-question::after {
+    content: "";
+    display: block;
+    width: 50%;
+    height: 4px;
+    margin: 0 auto;
+    background: var(--color-neutral-400);
+}
+
+.task-question .task-label::after,
+.task-question::after {
+    width: 25%;
+}
+
+.task-label::after {
+    margin-top: var(--space-2);
+}
+
+.task-box::after,
+.task-question::after {
+    margin-top: var(--space-3);
+}
+
+.task-label {
+    margin-bottom: var(--space-3);
+    font-size: 13px;
+    font-style: italic;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-neutral-600);
+}
+
+#article-prose .task-body > :first-child {
+    margin-top: 0;
+}
+
+#article-prose .task-body > :last-child {
+    margin-bottom: 0;
+}
+
 /* Box-stack diagram */
 .box-stack {
     display: flex;
@@ -1639,6 +1694,11 @@ svg.lucide {
     border-left-color: var(--color-accent-600);
     color: var(--color-text);
     font-weight: 600;
+}
+
+/* An example listed on its own cuts the rule; one merged with its heading keeps it */
+.toc-link.toc-link-example {
+    border-left-color: transparent;
 }
 
 /* Exercise chip - click-to-select item (drag-drop, matching, timeline) */

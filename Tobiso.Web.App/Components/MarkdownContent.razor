@@ -4,6 +4,7 @@
 @using System.Text
 @using Tobiso.Web.Shared.DTOs
 @using Tobiso.Web.Shared.Graphs
+@using Tobiso.Web.Shared.Helpers
 @using Microsoft.JSInterop
 @inject IJSRuntime Js
 
@@ -15,8 +16,8 @@
     [Parameter] public List<PersonSummaryResponse>? AllPeople { get; set; }
     /// <summary>ID of the container element that wraps this component's output – used by KaTeX to target math rendering.</summary>
     [Parameter] public string ContainerId { get; set; } = "content";
-    /// <summary>Raised after each render with the level-2 headings found in the content, in document order, as (Text, Anchor id) - lets a host page build a table of contents that links to real element ids.</summary>
-    [Parameter] public EventCallback<List<(string Text, string Anchor)>> OnHeadingsExtracted { get; set; }
+    /// <summary>Raised after each render with the level-2 headings and worked examples found in the content, in document order - lets a host page build a table of contents that links to real element ids.</summary>
+    [Parameter] public EventCallback<List<TocEntry>> OnHeadingsExtracted { get; set; }
     /// <summary>Whether to look for a "..." ... "..." delimited lead paragraph and style it as .post-lead.
     /// This is an authoring convention for real articles - disable it for AI-generated content (rewrites,
     /// summaries, ...), which wasn't written with that marker in mind and may contain incidental "..."
@@ -35,7 +36,7 @@
         new Markdig.MarkdownPipelineBuilder().UseAutoLinks().Build();
 
     private string _renderedHtml = string.Empty;
-    private readonly List<(string Text, string Anchor)> _headings = [];
+    private List<TocEntry> _headings = [];
     private string? _lastProcessedContent;
     private List<PersonSummaryResponse>? _lastProcessedPeople;
 
@@ -127,6 +128,10 @@
         // number/dash as the start of a nested <ol>/<ul> is always a false positive:
         // it's just a number or dash that happens to be the item's own text.
         content = PreventFalseNestedListMarkers(content);
+
+        // !!!priklad ... !!! and !!!otazka ... !!! - wraps the block in styled markup while the
+        // body stays markdown, so it can span paragraphs and formulas.
+        content = TaskBlocks.Transform(content);
 
         var html = Markdig.Markdown.ToHtml(content);
 
@@ -304,14 +309,13 @@
     }
 
     // Adds a stable id="" to each h2/h3 so a table of contents can link straight to it,
-    // and records the h2s (in document order) for OnHeadingsExtracted.
+    // and records the table-of-contents entries for OnHeadingsExtracted.
     private string InjectHeadingIds(string html)
     {
-        _headings.Clear();
         var used = new HashSet<string>();
         var headingRegex = new Regex(@"<h([23])>(.*?)</h\1>", RegexOptions.Singleline);
 
-        return headingRegex.Replace(html, m =>
+        var result = headingRegex.Replace(html, m =>
         {
             var level = m.Groups[1].Value;
             var inner = m.Groups[2].Value;
@@ -322,9 +326,11 @@
             var unique = anchor;
             for (var i = 2; !used.Add(unique); i++) unique = $"{anchor}-{i}";
 
-            if (level == "2") _headings.Add((text, unique));
             return $"<h{level} id=\"{unique}\">{inner}</h{level}>";
         });
+
+        _headings = TocBuilder.Build(result);
+        return result;
     }
 
     private static string Slugify(string text)

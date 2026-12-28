@@ -1,6 +1,7 @@
 @page "/post/{Id:int}"
 @page "/post/{Slug}"
 @implements IAsyncDisposable
+@using Tobiso.Web.Shared.Helpers
 @using System.Text.RegularExpressions
 @using System.Threading
 @using Tobiso.Web.App.Helpers
@@ -793,10 +794,20 @@ else
             {
                 <div class="panel-label" style="margin-bottom:var(--space-1)">Obsah</div>
                 <div class="toc-links">
-                    @foreach (var (text, anchor) in _tocHeaders)
+                    @foreach (var (text, anchor, example) in _tocHeaders)
                     {
-                        <a href="#@anchor" class="toc-link @(anchor == _activeAnchor ? "active" : "")"
-                           @onclick="@(() => ScrollToHeading(anchor))" @onclick:preventDefault="true">@text</a>
+                        <a href="#@anchor" class="toc-link @(text is null ? "toc-link-example" : "") @(anchor == _activeAnchor ? "active" : "")"
+                           @onclick="@(() => ScrollToHeading(anchor))" @onclick:preventDefault="true">
+                            @if (example is not null)
+                            {
+                                <em>Příklad #@example</em>
+                                @(text is null ? "" : $" - {text}")
+                            }
+                            else
+                            {
+                                @text
+                            }
+                        </a>
                     }
                 </div>
             }
@@ -841,7 +852,7 @@ else
     private int? _myDifficultyVote;
     private bool _votingDifficulty;
     private bool _needsDifficultyCheck;
-    private List<(string Text, string Anchor)> _tocHeaders = [];
+    private List<TocEntry> _tocHeaders = [];
     private string? _activeAnchor;
     private int _readPercent;
     private int _lastPersistedPercent = -1;
@@ -1207,7 +1218,7 @@ else
         }
     }
 
-    private void OnHeadingsExtracted(List<(string Text, string Anchor)> headings)
+    private void OnHeadingsExtracted(List<TocEntry> headings)
     {
         _tocHeaders = headings;
         StateHasChanged();
