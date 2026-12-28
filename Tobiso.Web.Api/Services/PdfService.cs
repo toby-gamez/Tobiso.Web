@@ -803,6 +803,10 @@ namespace Tobiso.Web.Api.Services
                         }
                         text.Span(innerText).Italic();
                     }
+                    else if (childTag == "sub")
+                    {
+                        text.Span(innerText).Subscript();
+                    }
                     else if (childTag == "img")
                     {
                         continue;
@@ -892,6 +896,10 @@ namespace Tobiso.Web.Api.Services
                             continue;
                         }
                         text.Span(innerText).Italic();
+                    }
+                    else if (childTag == "sub")
+                    {
+                        text.Span(innerText).Subscript();
                     }
                     else if (childTag == "img")
                     {

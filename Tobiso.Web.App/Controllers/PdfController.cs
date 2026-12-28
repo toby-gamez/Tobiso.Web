@@ -172,6 +172,9 @@ public class PdfController : ControllerBase
         
         // Convert fraction notation to inline math spans so PDF rendering can
         // pick them up server-side (mirrors client-side MarkdownContent behavior).
+        // F_g -> F<sub>g</sub>; before fractions, which turn the tags into LaTeX.
+        content = Tobiso.Web.App.Services.SubscriptShorthand.Replace(content);
+
         content = ReplaceFractionsInText(content);
 
         content = Tobiso.Web.Shared.Helpers.TaskBlocks.Transform(content, plain: true);

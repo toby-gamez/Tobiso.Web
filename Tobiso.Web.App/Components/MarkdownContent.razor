@@ -97,6 +97,9 @@
         content = ReplaceMarkdownMailtoInText(content);
 
         // Convert simple fraction notation (1/2, 1/x, {n+1}/{n-1} …) to inline LaTeX math
+        // F_g -> F<sub>g</sub>; before fractions, which turn the tags into LaTeX.
+        content = Tobiso.Web.App.Services.SubscriptShorthand.Replace(content);
+
         content = ReplaceFractionsInText(content);
 
         // Convert #s#text#s# strikethrough markers to <del>text</del>

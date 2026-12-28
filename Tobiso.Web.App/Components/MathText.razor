@@ -35,6 +35,7 @@
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
 
-        return Tobiso.Web.App.Services.FractionMath.Replace(System.Net.WebUtility.HtmlEncode(text));
+        var encoded = System.Net.WebUtility.HtmlEncode(text);
+        return Tobiso.Web.App.Services.FractionMath.Replace(Tobiso.Web.App.Services.SubscriptShorthand.Replace(encoded));
     }
 }
