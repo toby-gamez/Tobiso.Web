@@ -5,7 +5,7 @@ namespace Tobiso.Web.App.Services;
 /// <summary>
 /// Authoring shorthand for subscripts: <c>F_g</c> and <c>F_{max}</c> become <c>F&lt;sub&gt;g&lt;/sub&gt;</c>.
 /// The base is a single letter (optionally after Δ), so snake_case names stay as written. Inline code,
-/// fenced code with a language, HTML tags, link targets, URLs and e-mail addresses are left alone;
+/// fenced code with a language, <c>$...$</c> math, HTML tags, link targets, URLs and e-mail addresses are left alone;
 /// fenced code without a language is converted, because formulas are written there.
 /// Run before <see cref="FractionMath"/>, which turns the tags into LaTeX inside fractions.
 /// </summary>
@@ -15,6 +15,7 @@ public static class SubscriptShorthand
         @"(?<keep>" +
             @"^[ \t]*```[^\s`][^\n]*\n(?s:.*?)^[ \t]*```" + // fenced code with a language
             @"|(?<!`)`(?!`)[^`\n]+`(?!`)" +                 // inline code
+            @"|\$\$[^$]+\$\$|\$[^$\n]+\$" +                 // LaTeX math, where _ is already a subscript
             @"|<[/!a-zA-Z][^<>]*>" +                        // HTML tag, including its attributes
             @"|\]\([^)\n]*\)" +                             // link / image target
             @"|(?:https?://|www\.)\S+" +

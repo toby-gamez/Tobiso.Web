@@ -234,7 +234,8 @@ else
                         <span class="more-item-help" title="@AiToolDescription("mindmap")"><i data-lucide="info"></i></span>
                     </button>
                     <div style="grid-column:1/-1; height:1px; background:var(--color-divider); margin:var(--space-1) 0"></div>
-                    <button class="more-item" @onclick="PrintPost"><i data-lucide="printer"></i> Vytisknout (PDF)</button>
+                    <button class="more-item" @onclick="() => PrintPost(grayscale: false)"><i data-lucide="palette"></i> Barevný tisk (PDF)</button>
+                    <button class="more-item" @onclick="() => PrintPost(grayscale: true)"><i data-lucide="printer"></i> Černobílý tisk (PDF)</button>
                     <button class="more-item" @onclick="DownloadCheatSheet"><i data-lucide="file-text"></i> Tahák (PDF)</button>
                     <button class="more-item" @onclick="TogglePomodoro"><i data-lucide="alarm-clock"></i> Pomodoro</button>
                     <button class="more-item @(_notesOpen ? "active" : "")" @onclick="ToggleNotes"><i data-lucide="notebook-pen"></i> Poznámky</button>
@@ -1911,10 +1912,10 @@ else
         }
     }
 
-    private async Task PrintPost()
+    private async Task PrintPost(bool grayscale)
     {
         if (_post == null) return;
-        await JS.InvokeVoidAsync("open", $"/api/Pdf/generate/post/{_post.Id}", "_blank");
+        await JS.InvokeVoidAsync("open", $"/api/Pdf/generate/post/{_post.Id}{(grayscale ? "?grayscale=true" : "")}", "_blank");
     }
 
     private async Task DownloadCheatSheet()
